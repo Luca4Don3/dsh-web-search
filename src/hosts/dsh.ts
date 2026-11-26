@@ -30,8 +30,11 @@ export const inject = ["web"];
 export const PROVIDER_ID = "free-first";
 export const FETCH_PROVIDER_ID = "local-first";
 
+type SchemaInput = { [K in keyof DshConfig]?: DshConfig[K] | null } & Record<string, unknown>;
+type SchemaOutput = DshConfig & Required<Omit<DshConfig, "cooldownOverrideMs" | "stateDirectory">> & Record<string, unknown>;
+
 /** 没有秘密值、凭据源或可由模型覆盖的费用开关。 */
-export const Config = z.object({
+export const Config: z<SchemaInput, SchemaOutput> = z.object({
 	allowBillable: z.boolean().default(false),
 	timeoutMs: z.number().step(1).min(1).max(60_000).default(25_000),
 	totalTimeoutMs: z.number().step(1).min(1_000).max(600_000).default(90_000),

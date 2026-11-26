@@ -213,20 +213,35 @@ test("原生宿主中的抓取卸载会撤销真实在途 HTTP，不返回迟到
   });
 });
 
-test("省略 ready 的匿名 provider 在新增 readiness 宿主上仍默认可用", async () => {
-  const provider = new FreeFirstProvider({ search: async () => ({ sources: [], truncated: false }), dispose: async () => {} }, 24000);
-  const fetcher = new LocalFirstFetchProvider(readWebFetchConfig({}));
-  assert.equal(provider.ready, undefined);
-  assert.equal(fetcher.ready, undefined);
+test("官方 searchReady 和 fetchReady 默认接纳没有 ready 方法的匿名提供方", async () => {
+  assert.equal(FreeFirstProvider.prototype.ready, undefined);
+  assert.equal(LocalFirstFetchProvider.prototype.ready, undefined);
   await withContext(async (ctx) => {
-    ctx.web.registerSearchProvider(provider);
-    if (typeof ctx.web.hasReadySearchProvider === "function") {
-      for (const llmProvider of [undefined, "deepseek", "openai", "offline-no-credentials"]) {
-        assert.equal(ctx.web.hasReadySearchProvider(llmProvider), true);
-      }
+    const notReady = {
+      available: () => true,
+      ready: async () => false,
+    };
+    const unregisterSearch = ctx.web.registerSearchProvider({
+      ...notReady, id: pinned.searchProvider, search: () => assert.fail("就绪检查不执行搜索"),
+    });
+    const unregisterFetch = ctx.web.registerFetchProvider({
+      ...notReady, id: pinned.fetchProvider, fetch: () => assert.fail("就绪检查不执行抓取"),
+    });
+    // 官方服务在找不到提供方时也返回 true，因此先确认选中的提供方确实能返回 false。
+    assert.equal(await ctx.web.searchReady("openai"), false);
+    assert.equal(await ctx.web.fetchReady("openai"), false);
+    unregisterSearch();
+    unregisterFetch();
+
+    let calls = 0;
+    const fiber = await ctx.plugin(plugin(async () => { calls++; return reply(); }), { stateDirectory: await directory() });
+    await fiber.await();
+    for (const llmProvider of [undefined, "deepseek-official", "deepseek-account", "openai"]) {
+      assert.equal(await ctx.web.searchReady(llmProvider), true);
+      assert.equal(await ctx.web.fetchReady(llmProvider), true);
     }
-    assert.deepEqual(await ctx.web.search({ query: "默认 ready" }), { sources: [], truncated: false });
+    assert.equal(calls, 0);
+    assert.equal((await ctx.web.search({ query: "默认就绪" })).sources[0].title, "匿名文档");
+    await assert.rejects(ctx.web.fetch({ url: "http://127.0.0.1/" }), code("WEB_FETCH_BLOCKED_URL"));
   });
-  await provider.dispose();
-  fetcher.dispose();
 });
