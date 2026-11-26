@@ -43,6 +43,9 @@ jobs:
       - name: DSH 兼容层与内核离线验证
         timeout-minutes: 8
         run: npm run test:dsh
+      - name: 官方 DSH 搜索与抓取宿主契约
+        timeout-minutes: 3
+        run: npm run test:hosts
       - name: Pi 搜索与抓取离线验证
         timeout-minutes: 8
         run: npm run test:pi

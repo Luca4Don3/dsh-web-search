@@ -17,36 +17,12 @@ export declare const name = "web-search";
 export declare const inject: string[];
 export declare const PROVIDER_ID = "free-first";
 export declare const FETCH_PROVIDER_ID = "local-first";
+type SchemaInput = {
+    [K in keyof DshConfig]?: DshConfig[K] | null;
+} & Record<string, unknown>;
+type SchemaOutput = DshConfig & Required<Omit<DshConfig, "cooldownOverrideMs" | "stateDirectory">> & Record<string, unknown>;
 /** 没有秘密值、凭据源或可由模型覆盖的费用开关。 */
-export declare const Config: z<Schemastery.ObjectS<NoInfer<{
-    allowBillable: z<boolean, boolean, "defined">;
-    timeoutMs: z<number, number, "defined">;
-    totalTimeoutMs: z<number, number, "defined">;
-    maxResponseBytes: z<number, number, "defined">;
-    maxChars: z<number, number, "defined">;
-    retries: z<number, number, "defined">;
-    cooldownOverrideMs: z<number, number, "plain">;
-    stateDirectory: z<string, string, "plain">;
-    /** 抓取侧的整次预算，与搜索预算相互独立。 */
-    fetchTimeoutMs: z<number, number, "defined">;
-    fetchMaxResponseBytes: z<number, number, "defined">;
-    fetchMaxChars: z<number, number, "defined">;
-    fetchMaxRedirects: z<number, number, "defined">;
-}>>, Schemastery.ObjectT<NoInfer<{
-    allowBillable: z<boolean, boolean, "defined">;
-    timeoutMs: z<number, number, "defined">;
-    totalTimeoutMs: z<number, number, "defined">;
-    maxResponseBytes: z<number, number, "defined">;
-    maxChars: z<number, number, "defined">;
-    retries: z<number, number, "defined">;
-    cooldownOverrideMs: z<number, number, "plain">;
-    stateDirectory: z<string, string, "plain">;
-    /** 抓取侧的整次预算，与搜索预算相互独立。 */
-    fetchTimeoutMs: z<number, number, "defined">;
-    fetchMaxResponseBytes: z<number, number, "defined">;
-    fetchMaxChars: z<number, number, "defined">;
-    fetchMaxRedirects: z<number, number, "defined">;
-}>>, "plain">;
+export declare const Config: z<SchemaInput, SchemaOutput>;
 export interface DshConfig {
     allowBillable?: boolean;
     timeoutMs?: number;
@@ -101,35 +77,7 @@ export declare function createPlugin(dependencies?: {
 }): {
     name: string;
     inject: string[];
-    Config: z<Schemastery.ObjectS<NoInfer<{
-        allowBillable: z<boolean, boolean, "defined">;
-        timeoutMs: z<number, number, "defined">;
-        totalTimeoutMs: z<number, number, "defined">;
-        maxResponseBytes: z<number, number, "defined">;
-        maxChars: z<number, number, "defined">;
-        retries: z<number, number, "defined">;
-        cooldownOverrideMs: z<number, number, "plain">;
-        stateDirectory: z<string, string, "plain">;
-        /** 抓取侧的整次预算，与搜索预算相互独立。 */
-        fetchTimeoutMs: z<number, number, "defined">;
-        fetchMaxResponseBytes: z<number, number, "defined">;
-        fetchMaxChars: z<number, number, "defined">;
-        fetchMaxRedirects: z<number, number, "defined">;
-    }>>, Schemastery.ObjectT<NoInfer<{
-        allowBillable: z<boolean, boolean, "defined">;
-        timeoutMs: z<number, number, "defined">;
-        totalTimeoutMs: z<number, number, "defined">;
-        maxResponseBytes: z<number, number, "defined">;
-        maxChars: z<number, number, "defined">;
-        retries: z<number, number, "defined">;
-        cooldownOverrideMs: z<number, number, "plain">;
-        stateDirectory: z<string, string, "plain">;
-        /** 抓取侧的整次预算，与搜索预算相互独立。 */
-        fetchTimeoutMs: z<number, number, "defined">;
-        fetchMaxResponseBytes: z<number, number, "defined">;
-        fetchMaxChars: z<number, number, "defined">;
-        fetchMaxRedirects: z<number, number, "defined">;
-    }>>, "plain">;
+    Config: z<SchemaInput, SchemaOutput>;
     apply(ctx: Context, config?: DshConfig): void;
 };
 /** 默认导出遵循官方宿主插件的命名导出约定。 */

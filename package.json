@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-search",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "同时兼容 DSH 与 Pi 的网页搜索/抓取插件：匿名优先、费用授权、额度预检与有界取消",
   "type": "module",
   "main": "./lib/index.js",
@@ -49,7 +49,8 @@
     "check:entry": "tsc -p tsconfig.entry.json"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24",
+    "dsh": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.2"
   },
   "license": "MIT",
   "keywords": [
@@ -61,9 +62,6 @@
     "web-fetch"
   ],
   "dsh": {
-    "engines": {
-      "dsh": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5"
-    },
     "bundle": {
       "patch": "cordis.patch.yml"
     }
@@ -74,8 +72,8 @@
     ]
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/dsh-web": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5",
+    "@deepseek-ai/cordis": "^4.0.5 || 4.2.0-alpha.1",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5 || 0.2.3-alpha.2",
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
     "typebox": "*"
@@ -102,8 +100,8 @@
     "undici": "^7.30.2"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/dsh-web": ">=0.2.1-rc.2 <0.3.0 || >=0.2.2-0 <0.3.0",
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.5",
     "@types/node": "^24.10.0",
     "jiti": "2.6.1",
     "typescript": "^5.9.3",

@@ -1,8 +1,6 @@
 # dsh-web-search
 
-[![Tests](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/test.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/test.yml)
-
-v0.3.0 适配 DSH `0.2.2-rc.1`／Cordis `4.1.0`：宿主依赖改为有边界的兼容范围＋运行时接口检测，并修复失败路径的冷却落盘。
+[![离线验证](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -33,33 +31,48 @@ src/
 
 ## 安装
 
-### DSH
+从本地检出目录安装到 DSH 或 Pi 前，先用 Node.js 24 或更新版本准备运行依赖。
 
 ```bash
-dsh plugin --profile <profile> add link:<server_path>/dsh-web-search
+cd /absolute/path/to/dsh-web-search
+npm ci --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund
+```
+
+检出目录已包含 DSH 的编译产物和 Pi 的 TypeScript 入口。上述命令会把 `@deepseek-ai/schemastery`、`undici` 及其依赖装进该目录，宿主各自提供运行时接口。
+
+### DSH
+
+将 `my-profile` 换成目标 DSH profile 名称，在上一步的目录中执行。
+
+```bash
+dsh plugin --profile my-profile add "link:$PWD"
 ```
 
 `cordis.patch.yml` 会同时启用 `free-first`（搜索）与 `local-first`（抓取）。抓取提供方使用独立 id，因为官方插件已占用 `http`；若你已有自定义 `fetchProvider`，请保留你的选择。
 
-自 v0.3.3 起，`engines.dsh` 与 `@deepseek-ai/dsh-web` peer 收敛为**已逐版本代码级验证的精确枚举**（当前 `0.2.2-rc.1` 至 `rc.5`）：安装器按 DSH 官方 `evaluatePluginCompatibility`（`includePrerelease`）检查，装了未适配的 DSH 版本（如未来 rc.6、`0.2.2` 正式版）会被明确拒绝，需先跑宿主矩阵验收并发布新枚举。Cordis 依赖保持 `^4.0.5`。运行时直接使用宿主的搜索／抓取注册接口；缺少必要接口时明确报告 `WEB_SEARCH_UNSUPPORTED_HOST`，不自动安装、升级或替换宿主依赖。开发锁文件只固定可复现的测试基线。
+顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 精确枚举 `0.2.2-rc.1` 至 `0.2.2-rc.5` 及 `0.2.3-alpha.2`。DSH 安装器按该列表检查当前版本。Cordis peer `^4.0.5 || 4.2.0-alpha.1` 覆盖 RC 宿主的 `4.1.0` 与 alpha 宿主的 `4.2.0-alpha.1`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。开发锁文件固定 RC5 测试基线。
 
-宿主矩阵验收（2026-11-19）：`scripts/test-dsh-hosts.mjs` 对官方 Web `0.2.2-rc.1` 至 `rc.5`（Cordis `4.1.0`）逐一通过 10/10；使用实装 0.3.1 的 `lib`，每个 rc 为独立的隔离官方宿主目录。
+`0.2.2-rc.1` 至 `0.2.2-rc.5` 的既有支持来自 2026-11-19 的官方宿主矩阵。v0.3.5 在隔离的官方 `0.2.2-rc.1`、`0.2.2-rc.5` 和 `0.2.3-alpha.2` 运行时复验搜索／抓取就绪契约，并在后两套宿主验证本地链接。
 
 ### Pi
 
+准备好依赖后，从同一个目录执行。
+
 ```bash
-pi install <server_path>/dsh-web-search
+pi install "$PWD"
 ```
 
-或在 `settings.json` 中按目录启用：
+也可以在 Pi 的 `settings.json` 中指定同一个本地目录。
 
 ```json
 {
   "packages": [
-    { "source": "git:github.com/Luca4Don3/dsh-web-search", "extensions": ["pi.ts"] }
+    { "source": "/absolute/path/to/dsh-web-search", "extensions": ["pi.ts"] }
   ]
 }
 ```
+
+从 Git 安装时，可以将 `source` 设为 `git:github.com/Luca4Don3/dsh-web-search`。
 
 #### 从旧版 `pi-extensions/extensions/web-search` 迁移
 
@@ -74,8 +87,9 @@ ls ~/.pi/agent/extensions/web-search
 #    改名成 web-search.bak 仍在自动发现范围内，重名冲突不会解除。
 mv ~/.pi/agent/extensions/web-search ~/.pi/agent/web-search.bak
 
-# 3. 安装新版
-pi install <server_path>/dsh-web-search
+# 3. 按上文准备本地依赖，再从新版检出目录安装
+cd /absolute/path/to/dsh-web-search
+pi install "$PWD"
 
 # 4. 重启 Pi，确认只注册一份 web_search
 ```
@@ -155,10 +169,10 @@ npm pack --dry-run
 
 Pi 用例通过 `jiti` 直接加载 `src/` 下的源码，因此需要本机装有 Pi（提供 `jiti` 与 `typebox`）。CI 会先安装 `@earendil-works/pi-coding-agent` 再运行。
 
-`npm run test:hosts` 默认检查开发基线，也可传入多个隔离宿主的依赖目录；按各自实际的 Cordis／网页服务接口运行，不以版本字符串决定行为：
+`npm run test:hosts` 默认使用锁定的开发基线 `0.2.2-rc.5`，包含官方 `searchReady()` 和 `fetchReady()` 契约。也可以传入其他官方隔离宿主的依赖目录。
 
 ```bash
-npm run test:hosts -- <server_path>/legacy/node_modules <server_path>/current/node_modules
+npm run test:hosts -- /absolute/path/to/rc5/node_modules /absolute/path/to/alpha2/node_modules
 ```
 
 `npm run smoke` 是手动匿名网络检查，不进入持续集成，不使用密钥或计费通道。
