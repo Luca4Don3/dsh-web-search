@@ -50,9 +50,11 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 `cordis.patch.yml` 会同时启用 `free-first`（搜索）与 `local-first`（抓取）。抓取提供方使用独立 id，因为官方插件已占用 `http`；若你已有自定义 `fetchProvider`，请保留你的选择。
 
+安装、更新或重新启用之后必须**完全退出 DSH 再启动**：宿主只在启动时组合 profile，运行中的进程不会重新加载插件条目。报错与处理见「排障」。
+
 顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 精确枚举 `0.2.2-rc.1` 至 `0.2.2-rc.5` 及 `0.2.3-alpha.2`。DSH 安装器按该列表检查当前版本。Cordis peer `^4.0.5 || 4.2.0-alpha.1` 覆盖 RC 宿主的 `4.1.0` 与 alpha 宿主的 `4.2.0-alpha.1`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。开发锁文件固定 RC5 测试基线。
 
-`0.2.2-rc.1` 至 `0.2.2-rc.5` 的既有支持来自 2026-11-19 的官方宿主矩阵。v0.3.5 在隔离的官方 `0.2.2-rc.1`、`0.2.2-rc.5` 和 `0.2.3-alpha.2` 运行时复验搜索／抓取就绪契约，并在后两套宿主验证本地链接。
+`0.2.2-rc.1` 至 `0.2.2-rc.5` 的既有支持来自 2026-11-19 的官方宿主矩阵。v0.3.5 在隔离的官方 `0.2.2-rc.1`、`0.2.2-rc.5` 和 `0.2.3-alpha.2` 运行时复验搜索／抓取就绪契约，并在后两套宿主验证本地链接。v0.3.6 只增加注册成功的启动日志与排障文档，不改变路由、费用授权、数据路径与宿主契约。
 
 ### Pi
 
@@ -144,6 +146,34 @@ pi install "$PWD"
 | `PI_WEB_FETCH_REMOTE_FALLBACK` | `off` | 远程回退；当前只接受 `off`，设为 `jina` 会在任何请求前明确报错 |
 
 密钥：`EXA_API_KEY`、`TAVILY_API_KEY`、`PARALLEL_API_KEY`、`FIRECRAWL_API_KEY`、`SERPAPI_API_KEY`。TinyFish 始终 keyless，不读取 `TINYFISH_API_KEY`。
+
+## 排障
+
+### `configured web provider "free-first" is not registered`
+
+这是 DSH 内核（`dsh-web`）的报错：配置里的提供方 id 与宿主进程的注册表对不上，含义是**当前宿主没有加载本插件**，不是搜索服务本身故障。
+
+常见原因：
+
+- 插件在宿主启动之后才安装、更新或被重新启用 —— profile 已变，进程内仍是旧树；
+- 插件条目在启动时加载失败 —— 到「设置 → 插件」查看 `web-search` 条目的状态与诊断；
+- 插件被禁用，但补丁里的 `searchProvider` / `fetchProvider` 仍指向 `free-first` / `local-first`。
+
+处理顺序：
+
+1. 完全退出 DSH（不是关闭窗口）再启动，然后重试；
+2. 在「设置 → 插件」确认 `dsh-web-search` 已启用，且条目没有加载失败；
+3. 只想先恢复搜索：在「设置 → 网页搜索」把提供方切回官方，不依赖本插件。
+
+插件注册成功时会向宿主日志写入：
+
+```text
+dsh-web-search: 已注册搜索提供方 free-first 与抓取提供方 local-first
+```
+
+宿主日志里没有这条，就说明该进程没有加载插件。反过来，出现这条日志但搜索仍失败时，下一步应看额度、冷却与网络错误码（`WEB_SEARCH_*` / `WEB_FETCH_*`），而不是插件的加载状态。
+
+禁用本插件之前，请先把网页搜索提供方切回官方，否则会留下指向 `free-first` / `local-first` 的悬空配置；重新启用后同样需要重启宿主。
 
 ## 安全与限制
 
