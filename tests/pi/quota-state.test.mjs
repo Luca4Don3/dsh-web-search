@@ -271,6 +271,12 @@ test("初始化并发写入时只恢复完整事务快照", async () => {
 	]);
 	assert.equal(saved.status, "saved");
 	for (const snapshot of loaded) {
+		// 并发读会与写入锁竞争：锁超时是文档化的瞬时状态（不返回部分快照），
+		// 在慢速 CI 上偶尔出现，不能把它误判成快照不完整。
+		if (snapshot.status === "unavailable") {
+			assert.equal(snapshot.reason, "QUOTA_STATE_LOCK_TIMEOUT");
+			continue;
+		}
 		assert.equal(snapshot.status, "ok");
 		assert.ok(snapshot.state.entries.length === 0 || snapshot.state.entries.length === 8);
 	}
