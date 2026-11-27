@@ -126,7 +126,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.5.0";
+const USER_AGENT = "dsh-web-search/0.5.1";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -704,12 +704,14 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			initializedOnce = true;
 			await withinBudget(Promise.resolve().then(() => quota.initialize()), budget, controller.signal);
 			checkAborted(controller.signal);
-			const keys = settings.allowBillable === true ? await withinBudget(resolveKeys(controller.signal), budget, controller.signal) : new Map<KeyProviderId, string | undefined>();
+			// 计费授权每一轮都重新读取：宿主把它接到可热更新的配置字段。
+			const allowBillable = (deps.allowBillableLive?.() ?? settings.allowBillable) === true;
+			const keys = allowBillable ? await withinBudget(resolveKeys(controller.signal), budget, controller.signal) : new Map<KeyProviderId, string | undefined>();
 			// 展开一次全部编码形态，后续正文与来源替换都复用这一份列表。
 			// 保存**原始**密钥而不是展开后的变体：redactSecrets 负责展开，
 			// 再把变体喂回去会被二次展开成无意义的形态。
-			const secrets = settings.allowBillable === true ? [...keys.values()].filter((key): key is string => typeof key === "string" && key.length > 0) : [];
-			const candidates = candidatesFor(request, settings.allowBillable === true);
+			const secrets = allowBillable ? [...keys.values()].filter((key): key is string => typeof key === "string" && key.length > 0) : [];
+			const candidates = candidatesFor(request, allowBillable);
 			const failures: SearchFailure[] = [];
 			const warnings: string[] = [];
 			let attempts = 0;

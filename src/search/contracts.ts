@@ -56,6 +56,8 @@ export interface SearchDependencies {
   readonly fetch?: typeof globalThis.fetch;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly resolveKey?: (provider: KeyProviderId, signal: AbortSignal) => string | undefined | Promise<string | undefined>;
+  /** 计费授权的实时来源；宿主把它接到可热更新的配置字段，缺省则沿用构造参数。 */
+  readonly allowBillableLive?: () => boolean;
   /** 授权后需要解析的计费后端；缺省为内核登记的全部计费后端。 */
   readonly keyProviders?: readonly KeyProviderId[];
   /** 是否允许密钥包含空格等空白可打印字符（Pi 兼容旧行为）。 */

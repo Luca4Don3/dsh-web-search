@@ -1,0 +1,69 @@
+/** volatile 计费开关：运行时热更新、插件页写回后的读取语义。 */
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { createPlugin, readFlag } from "../lib/index.js";
+
+async function directory() {
+  await mkdir("state", { recursive: true });
+  return mkdtemp(join(process.cwd(), "state", "test-"));
+}
+
+const json = (body) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+const exaBody = () => json({ results: [{ title: "Exa", url: "https://exa.example/page", highlights: ["摘要"] }] });
+
+/** 最小宿主：记录注册与请求，凭据由 resolveKey 注入。 */
+function host(seen) {
+  const providers = new Map();
+  const ctx = {
+    web: {
+      registerSearchProvider(provider) { providers.set("search", provider); return () => {}; },
+      registerFetchProvider(provider) { providers.set("fetch", provider); return () => {}; },
+      config: { searchProvider: { get: () => "free-first" }, fetchProvider: { get: () => "local-first" } },
+    },
+    logger: { info() {}, warn() {} },
+    effect() {},
+    get: () => undefined,
+  };
+  const fetch = async (url) => {
+    seen.push(String(url));
+    return String(url).includes("api.exa.ai") ? exaBody() : new Response("offline", { status: 503 });
+  };
+  return { ctx, providers, fetch };
+}
+
+test("readFlag 同时接受裸布尔与 volatile 可观察值", () => {
+	assert.equal(readFlag(true), true);
+	assert.equal(readFlag(false), false);
+	assert.equal(readFlag(undefined), false);
+	assert.equal(readFlag({ get: () => true }), true);
+	assert.equal(readFlag({ get: () => false }), false);
+	assert.equal(readFlag({ get: () => "yes" }), false);
+	assert.equal(readFlag({}), false);
+});
+
+test("volatile 开关关闭时不读取密钥、不发密钥请求", async () => {
+	const seen = [];
+	let reads = 0;
+	const { ctx, providers, fetch } = host(seen);
+	createPlugin({ env: {}, fetch, resolveKey: async () => { reads += 1; return "exa-key"; } })
+		.apply(ctx, { stateDirectory: await directory(), retries: 0, timeoutMs: 400, allowBillable: { get: () => false } });
+	await assert.rejects(providers.get("search").search({ query: "关闭" }));
+	assert.equal(reads, 0);
+	assert.equal(seen.some((url) => url.includes("api.exa.ai")), false);
+});
+
+test("volatile 开关打开后密钥通道立即生效，无需重建引擎", async () => {
+	const seen = [];
+	const { ctx, providers, fetch } = host(seen);
+	let flag = false;
+	createPlugin({ env: {}, fetch, resolveKey: async (provider) => provider === "exa" ? "exa-key" : undefined })
+		.apply(ctx, { stateDirectory: await directory(), retries: 0, timeoutMs: 400, allowBillable: { get: () => flag } });
+	assert.equal(await providers.get("search").search({ query: "关闭" }).then(() => true, () => false), false);
+	const before = seen.length;
+	flag = true;
+	const result = await providers.get("search").search({ query: "打开" });
+	assert.equal(result.sources.length, 1);
+	assert.equal(seen.slice(before).some((url) => url.includes("api.exa.ai")), true);
+});

@@ -32,12 +32,19 @@ export const inject = ["web"];
 export const PROVIDER_ID = "free-first";
 export const FETCH_PROVIDER_ID = "local-first";
 
-type SchemaInput = { [K in keyof DshConfig]?: DshConfig[K] | null } & Record<string, unknown>;
-type SchemaOutput = DshConfig & Required<Omit<DshConfig, "cooldownOverrideMs" | "stateDirectory">> & Record<string, unknown>;
+/** volatile 布尔既可能是裸布尔，也可能是带 get() 的可观察值。 */
+type VolatileFlag = boolean | { get?: () => unknown } | undefined;
+
+/** 读取 volatile 布尔：普通对象里的裸布尔与运行时的可观察值都接受。 */
+export function readFlag(value: VolatileFlag): boolean {
+	if (typeof value === "boolean") return value;
+	return typeof value?.get === "function" && value.get() === true;
+}
 
 /** 没有秘密值、凭据源或可由模型覆盖的费用开关。 */
-export const Config: z<SchemaInput, SchemaOutput> = z.object({
-	allowBillable: z.boolean().default(false),
+export const Config = z.object({
+	// volatile：DSH 设置表单只投影 volatile 字段，插件页的「启用计费通道」写回的就是它。
+	allowBillable: z.boolean().default(false).volatile(),
 	timeoutMs: z.number().step(1).min(1).max(60_000).default(25_000),
 	totalTimeoutMs: z.number().step(1).min(1_000).max(600_000).default(90_000),
 	maxResponseBytes: z.number().step(1).min(1).max(MAX_RESPONSE_BYTES).default(DEFAULT_MAX_RESPONSE_BYTES),
@@ -59,7 +66,7 @@ export const Config: z<SchemaInput, SchemaOutput> = z.object({
 });
 
 export interface DshConfig {
-  allowBillable?: boolean;
+  allowBillable?: VolatileFlag;
   timeoutMs?: number;
   totalTimeoutMs?: number;
   maxResponseBytes?: number;
@@ -320,8 +327,10 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			const resolveKey = dependencies.resolveKey ?? ((provider: ProviderId, signal: AbortSignal) => resolveHostKey(ctx, provider, env, signal));
 			let engine: SearchEngine;
 			try {
+				// 该字段 volatile，引擎每轮重新读取；构造值只作为初值。
+				const allowBillableLive = (): boolean => readFlag(config.allowBillable);
 				engine = createSearchEngine({
-					allowBillable: config.allowBillable ?? false,
+					allowBillable: readFlag(config.allowBillable),
 					...(config.timeoutMs === undefined ? {} : { timeoutMs: config.timeoutMs }),
 					...(config.totalTimeoutMs === undefined ? {} : { totalTimeoutMs: config.totalTimeoutMs }),
 					...(config.maxResponseBytes === undefined ? {} : { maxResponseBytes: config.maxResponseBytes }),
@@ -336,6 +345,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
 					...(dependencies.env === undefined ? {} : { env: dependencies.env }),
 					resolveKey: resolveKey as never,
+					allowBillableLive,
 					...(dependencies.clock === undefined ? {} : { clock: dependencies.clock }),
 				});
 			} catch {
@@ -349,6 +359,13 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 				PI_WEB_FETCH_MAX_REDIRECTS: String(config.fetchMaxRedirects ?? 3),
 			});
 			const fetcher = new LocalFirstFetchProvider(fetchConfig);
+			// 只给插件页用：不额外生成「设置 → 内置插件」里的自动页面，避免同一个开关出现两处。
+			try {
+				const settings = (ctx as { get?: (name: string) => unknown }).get?.("settings");
+				(settings as { configure?: (policy: { auto?: boolean }) => unknown } | undefined)?.configure?.({ auto: false });
+			} catch {
+				// 宿主没有该服务或已有策略：保持默认行为。
+			}
 			let unregisterSearch: (() => void) | undefined;
 			let unregisterFetch: (() => void) | undefined;
 			try {
