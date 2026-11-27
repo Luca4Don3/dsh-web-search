@@ -3,9 +3,11 @@ import { httpKind, type SearchErrorKind, type WebSource } from "./core.js";
 import { parseFirecrawlResponse, buildFirecrawlRequest } from "./providers/firecrawl.js";
 import { parseSerpApiResponse, buildSerpApiRequest } from "./providers/serpapi.js";
 import { parseTavilyResponse, buildTavilyRequest } from "./providers/tavily.js";
+import { buildExaRequest, exaHttpKind, parseExaResponse } from "./providers/exa.js";
 import type { ApiChannel, RequestSpec } from "./protocol.js";
 
-export type ApiBackend = "tavily" | "firecrawl" | "serpapi";
+/** Exa 的密钥通道走 REST；匿名通道不走这里，仍由引擎使用官方 MCP。 */
+export type ApiBackend = "tavily" | "firecrawl" | "serpapi" | "exa";
 export type { RequestSpec } from "./protocol.js";
 
 type ProviderAdapter = {
@@ -31,6 +33,11 @@ const API_PROVIDERS: Record<ApiBackend, ProviderAdapter> = {
 		build: buildSerpApiRequest,
 		parse: parseSerpApiResponse,
 		httpKind,
+	},
+	exa: {
+		build: buildExaRequest,
+		parse: parseExaResponse,
+		httpKind: exaHttpKind,
 	},
 };
 

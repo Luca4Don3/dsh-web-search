@@ -125,7 +125,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.3.6";
+const USER_AGENT = "dsh-web-search/0.4.0";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -549,7 +549,10 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 
 	function buildSpec(step: RouteStep, query: string, numResults: number): { url: string; method: "POST" | "GET"; headers: Record<string, string>; body?: string } {
 		const { backend, channel } = step;
-		if (isApiBackend(backend)) return buildApiRequest(backend, query, numResults, channel === "key" ? step.apiKey : undefined, channel);
+		// Exa 的匿名通道是官方 MCP；密钥通道改走 REST，换取 lite 档位与请求头认证。
+		if (isApiBackend(backend) && !(backend === "exa" && channel === "free")) {
+			return buildApiRequest(backend, query, numResults, channel === "key" ? step.apiKey : undefined, channel);
+		}
 		const headers: Record<string, string> = { accept: "application/json, text/event-stream", "content-type": "application/json", "user-agent": USER_AGENT };
 		if (backend === "parallel" && channel === "key" && step.apiKey !== undefined) headers.authorization = `Bearer ${step.apiKey}`;
 		if (backend === "tinyfish") Object.assign(headers, buildTinyFishHeaders());
@@ -558,15 +561,14 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			: backend === "tinyfish"
 				? { jsonrpc: "2.0", id: 1, method: "tools/call", params: buildTinyFishPayload(query) }
 				: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "web_search", arguments: { objective: query, search_queries: [query] } } };
-		const url = backend === "exa"
-			? (channel === "key" && step.apiKey !== undefined ? `${EXA_MCP_URL}?exaApiKey=${encodeURIComponent(step.apiKey)}` : EXA_MCP_URL)
-			: backend === "tinyfish" ? TINYFISH_MCP_URL : PARALLEL_MCP_URL;
+		// 密钥只走请求头；MCP 地址永远不带任何凭据。
+		const url = backend === "exa" ? EXA_MCP_URL : backend === "tinyfish" ? TINYFISH_MCP_URL : PARALLEL_MCP_URL;
 		return { url, method: "POST", headers, body: JSON.stringify(payload) };
 	}
 
 	function parseResult(step: RouteStep, body: string, numResults: number): { text: string; sources: SearchSource[] } {
 		const { backend, channel } = step;
-		if (isApiBackend(backend)) {
+		if (isApiBackend(backend) && !(backend === "exa" && channel === "free")) {
 			const sources = parseApiResponse(backend, body, numResults);
 			return { text: renderSources(sources, ""), sources };
 		}

@@ -13,7 +13,44 @@ test("服务提供方识别使用统一表", () => {
 	assert.equal(api.isApiBackend("tavily"), true);
 	assert.equal(api.isApiBackend("firecrawl"), true);
 	assert.equal(api.isApiBackend("serpapi"), true);
-	assert.equal(api.isApiBackend("exa"), false);
+	// Exa 的密钥通道是 REST；匿名通道仍走官方 MCP，由引擎按通道分流。
+	assert.equal(api.isApiBackend("exa"), true);
+});
+
+test("Exa 密钥请求走 REST：lite 档、x-api-key 头、密钥不进 URL 与正文", () => {
+	const request = api.buildApiRequest("exa", "hello", 6, "exa-secret-key", "key");
+	assert.equal(request.url, "https://api.exa.ai/search");
+	assert.equal(request.method, "POST");
+	assert.equal(request.headers["x-api-key"], "exa-secret-key");
+	assert.equal(request.url.includes("exa-secret-key"), false);
+	assert.equal(String(request.body).includes("exa-secret-key"), false);
+	assert.deepEqual(JSON.parse(request.body), {
+		query: "hello",
+		type: "lite",
+		numResults: 6,
+		contents: { highlights: true },
+	});
+});
+
+test("Exa REST 解析 highlights、退回 text、按 URL 去重并限量", () => {
+	const rows = parse("exa", {
+		results: [
+			{ title: "A", url: "https://a.example/1", publishedDate: "2026-01-01T00:00:00.000Z", highlights: ["片段一", "片段二"] },
+			{ title: "B", url: "https://a.example/1", highlights: ["重复 URL"] },
+			{ title: "C", url: "https://a.example/2", text: "正文摘要" },
+		],
+	}, 10);
+	assert.deepEqual(rows.map((row) => row.url), ["https://a.example/1", "https://a.example/2"]);
+	assert.equal(rows[0].title, "A");
+	assert.equal(rows[0].snippet, "片段一\n\n片段二");
+	assert.equal(rows[0].publishedAt, "2026-01-01T00:00:00.000Z");
+	assert.equal(rows[1].snippet, "正文摘要");
+});
+
+test("Exa 402 归为额度耗尽，429 归为限流", () => {
+	assert.equal(api.apiHttpKind("exa", 402, ""), "quota_exhausted");
+	assert.equal(api.apiHttpKind("exa", 429, ""), "rate_limited");
+	assert.equal(api.apiHttpKind("exa", 401, ""), "invalid_key");
 });
 
 test("Tavily 免费请求仅用 keyless 头和固定 basic 请求体", () => {

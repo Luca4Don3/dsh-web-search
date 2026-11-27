@@ -19,12 +19,15 @@ export const PROVIDERS: Readonly<
 			readonly id: ProviderId;
 			readonly label: string;
 			readonly protocol: "mcp" | "rest";
+			/** 密钥通道与匿名通道协议不同时声明；未声明表示沿用 protocol。 */
+			readonly billableProtocol?: "mcp" | "rest";
 			readonly envVar: string;
 			readonly supportedTiers: readonly AccessTier[];
 		}
 	>
 > = {
-	exa: { id: "exa", label: "Exa", protocol: "mcp", envVar: "EXA_API_KEY", supportedTiers: ["anonymous", "billable"] },
+	// 匿名走官方 MCP；密钥通道走 REST（lite 更省，密钥只进 x-api-key 请求头）。
+	exa: { id: "exa", label: "Exa", protocol: "mcp", billableProtocol: "rest", envVar: "EXA_API_KEY", supportedTiers: ["anonymous", "billable"] },
 	parallel: { id: "parallel", label: "Parallel", protocol: "mcp", envVar: "PARALLEL_API_KEY", supportedTiers: ["anonymous", "billable"] },
 	tavily: { id: "tavily", label: "Tavily", protocol: "rest", envVar: "TAVILY_API_KEY", supportedTiers: ["anonymous", "billable"] },
 	firecrawl: { id: "firecrawl", label: "Firecrawl", protocol: "rest", envVar: "FIRECRAWL_API_KEY", supportedTiers: ["anonymous", "billable"] },

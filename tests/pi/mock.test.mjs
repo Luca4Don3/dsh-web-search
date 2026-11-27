@@ -71,10 +71,15 @@ const ENV_BASELINE = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[
 /** 判断请求是否发往 Exa 端点。 */
 const isExa = (url) => String(url).includes("mcp.exa.ai");
 
-/** 把 MCP text 内容包成 SSE 帧（Exa 的响应形态）。 */
+/** 把 MCP text 内容包成 SSE 帧（Exa 匿名通道的响应形态）。 */
 function exaSse(text) {
 	return `event: message\ndata: ${JSON.stringify({ result: { content: [{ type: "text", text }] } })}\n\n`;
 }
+
+/** Exa 密钥通道（REST）的原生 JSON 结果。 */
+const EXA_REST = JSON.stringify({
+	results: [{ title: "Exa 结果", url: "https://exa.example/page", publishedDate: "2026-01-01T00:00:00.000Z", highlights: ["Exa 摘要"] }],
+});
 
 /** 把 MCP text 内容包成直接 JSON 信封（Parallel 的响应形态）。 */
 function jsonEnvelope(text) {
@@ -403,17 +408,20 @@ test("18. 匿名 Exa 失败后切换已授权密钥通道", async () => {
 	const seen = [];
 	await withEnv({ EXA_API_KEY: "test-key", PI_WEB_SEARCH_RETRIES: "0", PI_WEB_SEARCH_ROUTING: "free-first", PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, async () => {
 		await withFetch(
-			(url) => {
-				seen.push(String(url));
-				return String(url).includes("exaApiKey") ? okResponse(exaSse(EXA_BODY)) : new Response("anonymous unavailable", { status: 503 });
+			(url, init) => {
+				seen.push({ url: String(url), headers: init?.headers ?? {} });
+				return String(url).includes("api.exa.ai") ? okResponse(EXA_REST) : new Response("anonymous unavailable", { status: 503 });
 			},
 			async () => {
 				const result = await tool.execute("t18", { query: "x", provider: "exa" }, undefined, undefined, {});
 				assert.equal(result.details.channel, "key");
 				assert.equal(result.details.provider, "exa");
 				assert.equal(seen.length, 2);
-				assert.ok(!seen[0].includes("exaApiKey"));
-				assert.ok(seen[1].includes("exaApiKey=test-key"));
+				assert.equal(new URL(seen[0].url).hostname, "mcp.exa.ai");
+				assert.ok(!seen[0].url.includes("exaApiKey"));
+				assert.equal(new URL(seen[1].url).hostname, "api.exa.ai");
+				assert.equal(seen[1].headers["x-api-key"], "test-key");
+				assert.equal(seen[1].url.includes("test-key"), false);
 			},
 		);
 	});
@@ -449,8 +457,9 @@ test("20. 全部匿名优先，随后按计费顺序尝试已配置 Key", async 
 				(url, init) => {
 					const address = String(url);
 					const isExaCall = address.includes("mcp.exa.ai");
-					const hasKey = isExaCall ? address.includes("exaApiKey") : Boolean(init?.headers?.authorization);
-					const backend = isExaCall
+					const isExaKeyCall = address.includes("api.exa.ai");
+					const hasKey = isExaCall ? false : isExaKeyCall ? Boolean(init?.headers?.["x-api-key"]) : Boolean(init?.headers?.authorization);
+					const backend = isExaCall || isExaKeyCall
 						? "exa"
 						: address.includes("api.tavily.com")
 							? "tavily"
@@ -558,8 +567,8 @@ test("25. 未配置 key 时不发起带凭据的请求", async () => {
 test("26. details 记录匿名失败转入 Key 的 provider/channel/attemptCount/fallbackReason", async () => {
 	await withEnv({ EXA_API_KEY: "test-key", PI_WEB_SEARCH_RETRIES: "0", PI_WEB_SEARCH_ROUTING: "free-first", PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, async () => {
 		await withFetch(
-			(url) => String(url).includes("exaApiKey")
-				? okResponse(exaSse(EXA_BODY))
+			(url) => String(url).includes("api.exa.ai")
+				? okResponse(EXA_REST)
 				: new Response("anonymous unavailable", { status: 503 }),
 			async () => {
 				const result = await tool.execute("t26", { query: "x", provider: "exa" }, undefined, undefined, {});
@@ -600,7 +609,8 @@ test("28. auto free-first：四匿名优先，再按计费顺序尝试密钥", a
 	}, async () => {
 		await withFetch(
 			(url, init) => {
-				if (String(url).includes("mcp.exa.ai")) order.push(String(url).includes("exaApiKey") ? "exa(key)" : "exa");
+				if (String(url).includes("mcp.exa.ai")) order.push("exa");
+				else if (String(url).includes("api.exa.ai")) order.push(init.headers["x-api-key"] ? "exa(key)" : "other");
 				else if (String(url).includes("search.parallel.ai")) order.push(init.headers.authorization ? "parallel(key)" : "parallel");
 				else if (String(url).includes("api.tavily.com")) order.push(init.headers.authorization ? "tavily(key)" : "tavily");
 				else if (String(url).includes("firecrawl.dev")) order.push(init.headers.authorization ? "firecrawl(key)" : "firecrawl");

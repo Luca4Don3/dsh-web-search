@@ -73,6 +73,10 @@ async function controlled(vars, fetcher, fn) {
 
 const hit = { url: "https://example.com/official", title: "技术文档", description: "官方说明", content: "官方说明" };
 const fireResponse = (item = hit) => new Response(JSON.stringify({ success: true, data: { web: [item] } }));
+/** Exa 密钥通道的原生 REST 结果（匿名通道仍是 MCP 文本）。 */
+const exaRestResponse = () => new Response(JSON.stringify({
+	results: [{ title: "Exa", url: "https://exa.example/page", publishedDate: "2026-01-01T00:00:00.000Z", highlights: ["Exa 摘要"] }],
+}), { headers: { "content-type": "application/json" } });
 const tavilyResponse = () => new Response(JSON.stringify({ results: [hit] }));
 const mcpResponse = () => new Response(JSON.stringify({ result: { content: [{ type: "text", text: "Title: 官方说明\nURL: https://example.com/official" }] } }));
 const failed = () => new Response("upstream unavailable", { status: 503 });
@@ -163,11 +167,14 @@ test("指定 Tavily 或 Firecrawl 只调用该服务的匿名通道", async () =
 
 test("只有明确授权后，才在全部匿名失败之后尝试已配置密钥", async () => {
 	const { tool } = setup();
-	await controlled({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, (url) => url.includes("exaApiKey=") ? mcpResponse() : failed(), async ({ calls, keyReads }) => {
+	await controlled({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, (url) => url.includes("api.exa.ai") ? exaRestResponse() : failed(), async ({ calls, keyReads }) => {
 		const result = await tool.execute("authorized", { query: "技术查询" });
 		assert.equal(calls.length, 6);
 		assertAnonymous(calls.slice(0, 5));
-		assert.equal(new URL(calls[5].url).searchParams.get("exaApiKey"), keyFor("exa"));
+		// 密钥通道改走 REST：密钥只在 x-api-key 头，URL 不携带凭据。
+		assert.equal(new URL(calls[5].url).hostname, "api.exa.ai");
+		assert.equal(calls[5].init.headers["x-api-key"], keyFor("exa"));
+		assert.equal(calls[5].url.includes(keyFor("exa")), false);
 		assert.equal(result.details.channel, "key");
 		assert.equal(result.details.accessTier, "billable");
 		assert.equal(keyReads(), 5, "授权时每个后端只解析一次密钥；匿名成功后不进入密钥通道");

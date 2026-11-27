@@ -12,6 +12,8 @@ export declare const PROVIDERS: Readonly<Record<ProviderId, {
     readonly id: ProviderId;
     readonly label: string;
     readonly protocol: "mcp" | "rest";
+    /** 密钥通道与匿名通道协议不同时声明；未声明表示沿用 protocol。 */
+    readonly billableProtocol?: "mcp" | "rest";
     readonly envVar: string;
     readonly supportedTiers: readonly AccessTier[];
 }>>;

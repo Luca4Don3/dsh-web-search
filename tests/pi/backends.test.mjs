@@ -279,7 +279,7 @@ test("auto free-first：按匿名顺序失败后再按计费顺序尝试五家�
 			async (calls) => {
 				await assert.rejects(tool.execute("b8", { query: "q" }, undefined, undefined, {}));
 				const order = calls.map((call) => {
-					if (call.url.includes("exaApiKey")) return "exa(key)";
+					if (call.url.includes("api.exa.ai")) return call.init.headers["x-api-key"] ? "exa(key)" : "other";
 					if (call.url.includes("mcp.exa.ai")) return "exa";
 					if (call.url.includes("search.parallel.ai")) return call.init.headers.authorization ? "parallel(key)" : "parallel";
 					if (call.url.includes("api.tavily.com")) return call.init.headers.authorization ? "tavily(key)" : "tavily";

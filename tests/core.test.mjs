@@ -65,11 +65,21 @@ test("授权后的搜索正文、来源字段及编码形式均脱敏", async ()
   let count = 0;
   const engine = core.createSearchEngine({ allowBillable: true, retries: 0 }, {
     resolveKey: async (provider) => provider === "exa" ? secret : `OTHER_${provider}_secret_123`,
-    fetch: async (url) => {
+    fetch: async (url, init) => {
       count++;
       if (count <= 5) return new Response("offline", { status: 503 });
-      assert.match(String(url), /exaApiKey=/u);
-      return mcp(`Title: ${secret}\nURL: https://result.example/page?token=${encoded}\nHighlights:\n包含 ${encoded} 与 ${base64}`);
+      // 密钥通道走 Exa REST：密钥只在请求头，绝不进 URL。
+      assert.equal(new URL(String(url)).hostname, "api.exa.ai");
+      assert.equal(init.headers["x-api-key"], secret);
+      assert.equal(String(url).includes(secret), false);
+      return new Response(JSON.stringify({
+        results: [{
+          title: secret,
+          url: `https://result.example/page?token=${encoded}`,
+          publishedDate: "2026-01-01T00:00:00.000Z",
+          highlights: [`包含 ${encoded} 与 ${base64}`],
+        }],
+      }), { headers: { "content-type": "application/json" } });
     },
   });
   const result = await engine.search({ query: "脱敏" });

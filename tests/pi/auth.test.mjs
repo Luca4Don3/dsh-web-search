@@ -275,8 +275,8 @@ test("credentials: 不支持的平台返回 unavailable", async () => {
 	assert.equal(credentials.createSecretStore("linux", async () => ({ code: 0, stdout: "", stderr: "" })).kind, "secret-tool");
 });
 
-// 9. 系统密钥库里的 Exa key 会进入 URL，且每次搜索只解析一次。
-test("auth: Exa key 进入 URL，每次搜索只读一次密钥库", async () => {
+// 9. 系统密钥库里的 Exa key 只进入请求头，且每次搜索只解析一次。
+test("auth: Exa key 只进 x-api-key 头，每次搜索只读一次密钥库", async () => {
 	let reads = 0;
 	const store = fakeStore({
 		read: async (backend) => {
@@ -288,8 +288,8 @@ test("auth: Exa key 进入 URL，每次搜索只读一次密钥库", async () =>
 	await withEnv({ EXA_API_KEY: undefined, PARALLEL_API_KEY: undefined, PI_WEB_SEARCH_RETRIES: "0", PI_WEB_SEARCH_ROUTING: "free-first", PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, async () => {
 		const seen = [];
 		await withFetch(
-			async (url) => {
-				seen.push(String(url));
+			async (url, init) => {
+				seen.push({ url: String(url), headers: init?.headers ?? {} });
 				return new Response("boom", { status: 500 });
 			},
 			async () => {
@@ -297,8 +297,11 @@ test("auth: Exa key 进入 URL，每次搜索只读一次密钥库", async () =>
 			},
 		);
 		assert.equal(reads, 1, "匿名失败后 provider=exa 才解析一次密钥库");
-		assert.ok(!seen[0].includes("exaApiKey"), "匿名阶段不得携带凭据");
-		assert.ok(seen[1].includes(`exaApiKey=${encodeURIComponent(SECRET)}`));
+		assert.equal(new URL(seen[0].url).hostname, "mcp.exa.ai");
+		assert.equal(seen[0].url.includes("exaApiKey"), false, "匿名阶段不得携带凭据");
+		assert.equal(new URL(seen[1].url).hostname, "api.exa.ai");
+		assert.equal(seen[1].headers["x-api-key"], SECRET);
+		assert.equal(seen[1].url.includes(SECRET), false, "密钥不得进入 URL");
 	});
 });
 
@@ -360,7 +363,7 @@ test("auth: 匿名失败后读取的 Key 在 HTTP / MCP 回显中均脱敏", asy
 			const { tool } = setup(store);
 			await withFetch(
 				async (url) => {
-					if (String(url).includes("exaApiKey")) {
+					if (String(url).includes("api.exa.ai")) {
 						return new Response(JSON.stringify({ error: { message: `quota exhausted for ${SECRET}` } }), { status: 500 });
 					}
 					return new Response("anonymous unavailable", { status: 503 });

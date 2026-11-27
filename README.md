@@ -147,6 +147,17 @@ pi install "$PWD"
 
 密钥：`EXA_API_KEY`、`TAVILY_API_KEY`、`PARALLEL_API_KEY`、`FIRECRAWL_API_KEY`、`SERPAPI_API_KEY`。TinyFish 始终 keyless，不读取 `TINYFISH_API_KEY`。
 
+### Exa 密钥通道（$10 月度赠金）
+
+Exa 的匿名通道是官方 MCP，受共享限流；配置 `EXA_API_KEY` 并显式授权计费后，密钥通道改走 REST `/search` 的 `lite` 档位：
+
+- 密钥只放 `x-api-key` 请求头，不进入 URL、查询串或正文；
+- `lite` 单价 $4/1k 请求（含前 10 条结果，带 `contents.highlights`）；Exa Starter 每月赠送 $10 额度（每月 1 日重置，无需绑定付款方式），约合 2,500 次搜索；
+- `auto` / `fast` 为 $7/1k（旧 MCP 通道的默认档位），本插件的密钥通道不再使用它们；
+- 额度耗尽时 Exa 返回 402，插件按 `quota_exhausted` 冷却并回退到其他通道。
+
+计费授权默认关闭：DSH 在 Cordis 配置里设置 `allowBillable: true`，Pi 设置 `PI_WEB_SEARCH_ALLOW_BILLABLE=true`。
+
 ## 排障
 
 ### `configured web provider "free-first" is not registered`

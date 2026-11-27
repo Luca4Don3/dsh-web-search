@@ -1,7 +1,8 @@
 /** 原生 REST 服务提供方的薄兼容分发层；不执行网络请求。 */
 import { type SearchErrorKind, type WebSource } from "./core.js";
 import type { ApiChannel, RequestSpec } from "./protocol.js";
-export type ApiBackend = "tavily" | "firecrawl" | "serpapi";
+/** Exa 的密钥通道走 REST；匿名通道不走这里，仍由引擎使用官方 MCP。 */
+export type ApiBackend = "tavily" | "firecrawl" | "serpapi" | "exa";
 export type { RequestSpec } from "./protocol.js";
 export declare function isApiBackend(backend: string): backend is ApiBackend;
 /** 兼容统一入口的 REST 请求构造；免费通道与密钥通道严格隔离。 */

@@ -80,7 +80,7 @@ function response(body = "", status = 200, headers = {}) {
 }
 
 function isAuthorized(call) {
-	return Boolean(call.init.headers?.authorization) || call.url.includes("exaApiKey=") || call.url.includes("api_key=");
+	return Boolean(call.init.headers?.authorization) || Boolean(call.init.headers?.["x-api-key"]) || call.url.includes("api_key=");
 }
 
 function providerFailure(call) {
@@ -113,13 +113,14 @@ test("匿名全部失败后才按独立付费顺序尝试已配置密钥", async
 	const tool = setup({ store: createStore({ exa: fakeKey("exa") }, storeReads) });
 	await withEnv({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true", EXA_API_KEY: fakeKey("exa"), TAVILY_API_KEY: fakeKey("tavily") }, async () => {
 		await withFetch((call) => {
-			if (call.url.includes("mcp.exa.ai") && call.url.includes("exaApiKey=")) return response(mcpBody());
+			if (call.url.includes("api.exa.ai")) return response(JSON.stringify({ results: [{ title: "Exa", url: "https://exa.example/page", highlights: ["摘要"] }] }));
 			return providerFailure(call);
 		}, async (calls) => {
 			const result = await tool.execute("lazy-key", { query: "查询", provider: "auto" });
 			assert.equal(result.details.provider, "exa");
 			assert.deepEqual(calls.slice(0, 5).map((call) => call.url.match(/exa\.ai|tavily\.com|parallel\.ai|firecrawl\.dev|agent\.tinyfish\.ai/)?.[0]), ["exa.ai", "tavily.com", "parallel.ai", "firecrawl.dev", "agent.tinyfish.ai"]);
-			assert.ok(calls[5].url.includes("exaApiKey="));
+			assert.equal(new URL(calls[5].url).hostname, "api.exa.ai");
+			assert.equal(calls[5].init.headers["x-api-key"], fakeKey("exa"));
 			assert.deepEqual(storeReads, ["parallel", "firecrawl", "serpapi"]);
 		});
 	});
