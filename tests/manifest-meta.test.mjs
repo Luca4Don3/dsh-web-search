@@ -30,11 +30,11 @@ test("本地化标题与描述可从 locale 读取，detail 指向存在的文�
 		assert.ok(meta.title.length > 0);
 		assert.equal(typeof meta.description, "string");
 		assert.ok(meta.description.length > 0);
-		assert.equal(meta.detail, "README.md");
+		assert.equal(meta.detail, `locale/detail.${language}.md`);
+		const detail = await readFile(new URL(meta.detail, root), "utf8");
+		assert.ok(detail.trim().length > 0);
 	}
 	assert.ok(pkg.files.includes("locale"), "files 必须收录 locale");
-	const readme = await stat(new URL("README.md", root));
-	assert.ok(readme.isFile());
 });
 
 test("仓库与清单格式字段齐全", () => {
