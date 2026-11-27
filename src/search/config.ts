@@ -4,6 +4,21 @@ export interface SearchRequestConfig {
 	timeoutMs: number;
 	/** 整次调用（所有通道、重试、退避等待与正文落盘合计）的总时间预算上限。 */
 	totalTimeoutMs: number;
+	/** 成功结果的内存缓存时长（毫秒，0 关闭）。 */
+	cacheTtlMs: number;
+	/** Exa 月度赠金额度（美元），0 表示不设上限。 */
+	exaMonthlyBudgetUsd: number;
+}
+
+/** 金额型环境变量：只接受有限的非负数，非法值立即报错。 */
+function readUsd(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+	const raw = env[name];
+	if (raw === undefined || raw.trim() === "") return fallback;
+	const value = Number(raw);
+	if (!Number.isFinite(value) || value < 0 || value > 10_000) {
+		throw new Error(`${name} 配置无效：必须是 0..10000 之间的数字`);
+	}
+	return value;
 }
 
 function readInteger(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max: number): number {
@@ -22,5 +37,7 @@ export function readSearchRequestConfig(env: NodeJS.ProcessEnv = process.env): S
 		// 与内核的接受范围保持一致：外层放行的值不应在内核处被二次拒绝。
 		timeoutMs: readInteger(env, "PI_WEB_SEARCH_TIMEOUT_MS", 25_000, 100, 120_000),
 		totalTimeoutMs: readInteger(env, "PI_WEB_SEARCH_TOTAL_TIMEOUT_MS", 90_000, 1_000, 600_000),
+		cacheTtlMs: readInteger(env, "PI_WEB_SEARCH_CACHE_TTL_MS", 0, 0, 3_600_000),
+		exaMonthlyBudgetUsd: readUsd(env, "PI_WEB_SEARCH_EXA_MONTHLY_USD", 10),
 	};
 }

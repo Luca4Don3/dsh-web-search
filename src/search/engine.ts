@@ -41,6 +41,7 @@ import { collapseLineBreaks, escapeMarkdownLabel, escapeMarkdownUrl } from "../s
 import { safeSlice } from "../shared/truncate.js";
 import { expandSecrets, MAX_SECRET_CHARS, redactSecrets } from "../shared/redact.js";
 import { createQuotaManager, type QuotaChannel } from "../quota/core.js";
+import { createExaBudget, DEFAULT_EXA_MONTHLY_USD } from "../quota/exa-budget.js";
 import { createPrivateQuotaStateStore } from "../quota/state-store.js";
 import { lookupUsage } from "../quota/usage.js";
 
@@ -197,7 +198,7 @@ export function clampResults(value: number | undefined): number {
 	return result;
 }
 
-function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "timeoutMs" | "totalTimeoutMs" | "maxResponseBytes" | "maxChars" | "retries">> & SearchOptions {
+function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "timeoutMs" | "totalTimeoutMs" | "maxResponseBytes" | "maxChars" | "retries" | "cacheTtlMs">> & SearchOptions {
 	const int = (value: number | undefined, fallback: number, min: number, max: number, name: string): number => {
 		const result = value ?? fallback;
 		if (!Number.isSafeInteger(result) || result < min || result > max) throw new SearchError("INVALID_CONFIG");
@@ -205,6 +206,9 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 		return result;
 	};
 	if (options.allowBillable !== undefined && typeof options.allowBillable !== "boolean") throw new SearchError("INVALID_CONFIG");
+	if (options.exaMonthlyBudgetUsd !== undefined && (typeof options.exaMonthlyBudgetUsd !== "number" || !Number.isFinite(options.exaMonthlyBudgetUsd) || options.exaMonthlyBudgetUsd < 0 || options.exaMonthlyBudgetUsd > 10_000)) {
+		throw new SearchError("INVALID_CONFIG");
+	}
 	// 上限与 PI_WEB_SEARCH_TIMEOUT_MS 的接受范围一致（120000），避免外层放行的
 	// 合法值在内核处被二次拒绝；下限保持宽松，内核作为库允许更短的测试预算。
 	const timeoutMs = int(options.timeoutMs, 25_000, 1, 120_000, "timeoutMs");
@@ -219,6 +223,9 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 		maxResponseBytes: int(options.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES, 1, MAX_RESPONSE_BYTES, "maxResponseBytes"),
 		maxChars: int(options.maxChars, MAX_TEXT_CHARS, 1, 200_000, "maxChars"),
 		retries: int(options.retries, 1, 0, 3, "retries"),
+		// 默认关闭：搜索结果的时效性优先，由宿主显式开启。
+		cacheTtlMs: int(options.cacheTtlMs, 0, 0, 3_600_000, "cacheTtlMs"),
+		exaMonthlyBudgetUsd: options.exaMonthlyBudgetUsd ?? DEFAULT_EXA_MONTHLY_USD,
 	};
 }
 
@@ -238,6 +245,36 @@ function renderBody(outcome: { backend: ProviderId; text: string; sources: reado
 	// 其余后端归一化为带链接的 Markdown 来源列表，避免把原始 JSON 塞给模型。
 	if (outcome.backend === "exa" && outcome.text.length > 0) return outcome.text;
 	return renderSources(outcome.sources, outcome.text);
+}
+
+/**
+ * 同一域名最多两条先出现，其余按原顺序排在后面。
+ *
+ * 只重排、不丢弃：上游按请求条数给出的结果全都保留，但前几条能覆盖更多站点。
+ */
+function diversifySources(sources: readonly SearchSource[], limit: number): SearchSource[] {
+	const perDomain = 2;
+	const hostOf = (url: string): string => {
+		try {
+			return new URL(url).hostname.replace(/^www\./u, "").toLowerCase();
+		} catch {
+			return url;
+		}
+	};
+	const counts = new Map<string, number>();
+	const primary: SearchSource[] = [];
+	const overflow: SearchSource[] = [];
+	for (const source of sources) {
+		const host = hostOf(source.url);
+		const count = counts.get(host) ?? 0;
+		if (count < perDomain) {
+			primary.push(source);
+			counts.set(host, count + 1);
+		} else {
+			overflow.push(source);
+		}
+	}
+	return [...primary, ...overflow].slice(0, Math.max(0, limit));
 }
 
 function renderSources(sources: readonly SearchSource[], fallback: string): string {
@@ -273,6 +310,32 @@ export interface DetailedSearchEngine extends SearchEngine {
 
 export function createSearchEngine(options: EngineOptions = {}, deps: SearchDependencies = {}): DetailedSearchEngine {
 	const settings = validateOptions(options);
+	/** 同进程内的成功结果缓存：重复查询直接复用，省额度也省延迟。 */
+	const resultCache = new Map<string, { expiresAt: number; result: SearchOutcomeResult }>();
+	const CACHE_LIMIT = 64;
+	const nowMs = (): number => deps.clock?.() ?? Date.now();
+	function readCache(key: string): SearchOutcomeResult | undefined {
+		const entry = resultCache.get(key);
+		if (entry === undefined) return undefined;
+		if (entry.expiresAt <= nowMs()) {
+			resultCache.delete(key);
+			return undefined;
+		}
+		return entry.result;
+	}
+	function writeCache(key: string, result: SearchOutcomeResult): void {
+		resultCache.delete(key);
+		resultCache.set(key, { expiresAt: nowMs() + settings.cacheTtlMs, result });
+		while (resultCache.size > CACHE_LIMIT) {
+			const oldest = resultCache.keys().next().value;
+			if (oldest === undefined) break;
+			resultCache.delete(oldest);
+		}
+	}
+	/** Exa 月度赠金额度：达到上限后跳过密钥通道，避免把免费额度用穿。 */
+	const exaBudget = settings.stateDirectory === undefined
+		? undefined
+		: createExaBudget({ stateDirectory: settings.stateDirectory, limitUsd: settings.exaMonthlyBudgetUsd, clock: nowMs });
 	const stateDirectory = options.stateDirectory;
 	// 未给出状态目录时只用进程内状态：不猜测、不创建任何用户目录。
 	const quota = options.quotaManager ?? createQuotaManager({
@@ -569,7 +632,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	function parseResult(step: RouteStep, body: string, numResults: number): { text: string; sources: SearchSource[] } {
 		const { backend, channel } = step;
 		if (isApiBackend(backend) && !(backend === "exa" && channel === "free")) {
-			const sources = parseApiResponse(backend, body, numResults);
+			const sources = diversifySources(parseApiResponse(backend, body, numResults), numResults);
 			return { text: renderSources(sources, ""), sources };
 		}
 		const blocks = parseMcpBlocks(body);
@@ -599,7 +662,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			})
 			.slice(0, numResults);
 		if (sources.length === 0) throw new BackendError(`${backend} 未返回可用的搜索来源`, "protocol_error");
-		return { text, sources };
+		return { text, sources: diversifySources(sources, numResults) };
 	}
 
 	async function runSearch(request: SearchRequest, signal?: AbortSignal, spill?: SpillWriter, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & { spillPath?: string; spillComplete?: boolean; spillFailed?: boolean }> {
@@ -617,6 +680,12 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		let failed = false;
 		try {
 			checkAborted(controller.signal);
+			// 落盘路径不复用缓存：宿主需要的是这次调用真正写出的正文文件。
+			const cacheKey = settings.cacheTtlMs > 0 && spill === undefined ? `${request.provider ?? "auto"}|${maxResults}|${query}` : undefined;
+			if (cacheKey !== undefined) {
+				const cached = readCache(cacheKey);
+				if (cached !== undefined) return cached;
+			}
 			// 状态目录不可用（未知文件、权限、平台不支持）只降级为警告，不阻断搜索。
 			initializedOnce = true;
 			await withinBudget(Promise.resolve().then(() => quota.initialize()), budget, controller.signal);
@@ -638,11 +707,24 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					failures.push({ label: stepLabel(candidate), kind: "missing_key", message: "未配置密钥，已跳过且未发送请求" });
 					continue;
 				}
+				// 赠金额度用尽时直接跳过，不能先发请求再靠 402 兜底。
+				if (candidate.channel === "key" && candidate.backend === "exa" && exaBudget !== undefined && exaBudget.snapshot().remainingUsd <= 0) {
+					failures.push({ label: stepLabel(candidate), kind: "quota_exhausted", message: "Exa 月度赠金额度已用完，已跳过且未发送请求" });
+					continue;
+				}
 				const step: RouteStep = { ...candidate, ...(apiKey === undefined ? {} : { apiKey }) };
 				try {
 					const result = await searchOnce(step, { query, maxResults }, budget, controller.signal, controller, secrets);
 					attempts += result.attempts;
 					checkAborted(controller.signal);
+					// 只对成功的 Exa lite 请求记账；写盘失败降级为警告。
+					if (step.backend === "exa" && step.channel === "key" && exaBudget !== undefined) {
+						try {
+							await exaBudget.record(maxResults);
+						} catch {
+							warnings.push("EXA_BUDGET_IO_UNAVAILABLE");
+						}
+					}
 					const text = redactSecrets(result.text, secrets);
 					const sources = result.sources.map((source) => ({
 						url: redactSecrets(source.url, secrets),
@@ -675,6 +757,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					};
 					// 落盘与搜索共用同一截止时间、取消信号与活动集合：
 					// 阻塞的写盘会被预算或取消中断，且不会被误判为搜索失败。
+					if (cacheKey !== undefined) writeCache(cacheKey, outcome);
 					if (spill === undefined || text.length <= settings.maxChars) return outcome;
 					// 预算耗尽或已取消时不要启动落盘：那只会产生一次必然被中断的写入，
 					// 还要额外走一遍迟到清理。已取消时仍按取消语义抛出。

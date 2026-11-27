@@ -33,6 +33,8 @@ export interface DshConfig {
     retries?: number;
     cooldownOverrideMs?: number;
     stateDirectory?: string;
+    cacheTtlMs?: number;
+    exaMonthlyBudgetUsd?: number;
     fetchTimeoutMs?: number;
     fetchMaxResponseBytes?: number;
     fetchMaxChars?: number;

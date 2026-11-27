@@ -122,7 +122,9 @@ pi install "$PWD"
 | `maxChars` | `24000` | 模型可见正文字符预算 |
 | `retries` | `1` | 网络或服务端错误重试次数 |
 | `cooldownOverrideMs` | 未设置 | 冷却覆盖，`0` 禁用冷却 |
-| `stateDirectory` | `$DSH_HOME/config/web-search` | 冷却状态目录 |
+| `stateDirectory` | `$DSH_HOME/config/web-search` | 冷却与额度账本目录 |
+| `cacheTtlMs` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
+| `exaMonthlyBudgetUsd` | `10` | Exa 月度赠金额度（美元），用尽后跳过密钥通道 |
 | `fetchTimeoutMs` | `20000` | 抓取总预算，毫秒 |
 | `fetchMaxResponseBytes` | `5242880` | 抓取解压后响应体上限 |
 | `fetchMaxChars` | `24000` | 抓取正文上限 |
@@ -139,6 +141,8 @@ pi install "$PWD"
 | `PI_WEB_SEARCH_MAX_RESPONSE_BYTES` | `5242880` | 响应体上限 |
 | `PI_WEB_SEARCH_RETRIES` | `1` | 重试次数，`0..3` |
 | `PI_WEB_SEARCH_FREE_COOLDOWN_MS` | 未设置 | 固定冷却覆盖 |
+| `PI_WEB_SEARCH_CACHE_TTL_MS` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
+| `PI_WEB_SEARCH_EXA_MONTHLY_USD` | `10` | Exa 月度赠金额度（美元），`0` 表示不限 |
 | `PI_WEB_FETCH_TIMEOUT_MS` | `20000` | 抓取总预算 |
 | `PI_WEB_FETCH_MAX_RESPONSE_BYTES` | `5242880` | 抓取响应体上限 |
 | `PI_WEB_FETCH_MAX_CHARS` | `24000` | 抓取正文上限 |
@@ -165,7 +169,7 @@ Exa 的匿名通道是官方 MCP，受共享限流；配置 `EXA_API_KEY` 并显
 - 密钥写入 DSH 凭据域（`ctx.credentials`），宿主侧插件在每次搜索时读取；不会写入 `cordis.patch.yml`，也不会出现在日志里；
 - 环境变量 `EXA_API_KEY` 仍然优先于凭据库；
 - 同一面板可「清除」已保存的密钥；
-- 还需要在 profile 的 `cordis.patch.yml` 里给 `web-search` 条目加 `allowBillable: true`，插件才会使用密钥通道。
+- 面板里的「启用计费通道（allowBillable）」开关会写入该插件条目的配置，打开后才会使用密钥通道（默认关闭）。
 
 ## 排障
 
@@ -205,6 +209,7 @@ dsh-web-search: 已注册搜索提供方 free-first 与抓取提供方 local-fir
 - 搜索失败、超时或取消后也尝试保存已记录的冷却；收尾最多等待 250 毫秒，保存异常不替换原始搜索错误。
 - 额度预检只回答「当前是否付得起」，不能证明账户免费，也不提供跨进程账单硬上限。
 - 抓取拒绝私有段、回环、链路本地与云元数据地址，不执行网页脚本，不携带 Cookie。
+- 搜索结果按 URL 去重后做域名多样化排序：同一站点最多两条先出现，其余按原顺序保留，不丢结果。
 - 两个宿主的单元测试全部离线；这不等于真实桌面安装、真实密钥库写入或服务商网络验收。
 
 ## 开发验证

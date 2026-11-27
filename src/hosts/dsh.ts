@@ -45,6 +45,10 @@ export const Config: z<SchemaInput, SchemaOutput> = z.object({
 	retries: z.number().step(1).min(0).max(3).default(1),
 	cooldownOverrideMs: z.number().step(1).min(0).max(86_400_000),
 	stateDirectory: z.string(),
+	/** 成功结果的内存缓存时长（毫秒，0 关闭）。 */
+	cacheTtlMs: z.number().step(1).min(0).max(3_600_000).default(0),
+	/** Exa 月度赠金额度（美元），0 表示不设上限。 */
+	exaMonthlyBudgetUsd: z.number().min(0).max(10_000).default(10),
 	/** 抓取侧的整次预算，与搜索预算相互独立。 */
 	fetchTimeoutMs: z.number().step(1).min(1).max(60_000).default(20_000),
 	fetchMaxResponseBytes: z.number().step(1).min(1).max(MAX_RESPONSE_BYTES).default(DEFAULT_MAX_RESPONSE_BYTES),
@@ -61,6 +65,8 @@ export interface DshConfig {
   retries?: number;
   cooldownOverrideMs?: number;
   stateDirectory?: string;
+  cacheTtlMs?: number;
+  exaMonthlyBudgetUsd?: number;
   fetchTimeoutMs?: number;
   fetchMaxResponseBytes?: number;
   fetchMaxChars?: number;
@@ -319,6 +325,8 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					...(config.maxChars === undefined ? {} : { maxChars: config.maxChars }),
 					...(config.retries === undefined ? {} : { retries: config.retries }),
 					...(config.cooldownOverrideMs === undefined ? {} : { cooldownOverrideMs: config.cooldownOverrideMs }),
+					...(config.cacheTtlMs === undefined ? {} : { cacheTtlMs: config.cacheTtlMs }),
+					...(config.exaMonthlyBudgetUsd === undefined ? {} : { exaMonthlyBudgetUsd: config.exaMonthlyBudgetUsd }),
 					stateDirectory,
 				}, {
 					...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),

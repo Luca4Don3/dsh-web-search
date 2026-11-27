@@ -43,6 +43,10 @@ export interface SearchOptions {
   readonly retries?: number;
   readonly cooldownOverrideMs?: number;
   readonly stateDirectory?: string;
+  /** 成功结果的内存缓存时长（毫秒，0 关闭）；只影响同进程内的重复查询。 */
+  readonly cacheTtlMs?: number;
+  /** Exa 月度赠金额度（美元）；达到上限后跳过 Exa 密钥通道，0 表示不限。 */
+  readonly exaMonthlyBudgetUsd?: number;
 }
 
 /** 注入点只用于离线测试与宿主适配；生产取钥只在授权分支中执行。 */

@@ -4,5 +4,9 @@ export interface SearchRequestConfig {
     timeoutMs: number;
     /** 整次调用（所有通道、重试、退避等待与正文落盘合计）的总时间预算上限。 */
     totalTimeoutMs: number;
+    /** 成功结果的内存缓存时长（毫秒，0 关闭）。 */
+    cacheTtlMs: number;
+    /** Exa 月度赠金额度（美元），0 表示不设上限。 */
+    exaMonthlyBudgetUsd: number;
 }
 export declare function readSearchRequestConfig(env?: NodeJS.ProcessEnv): SearchRequestConfig;

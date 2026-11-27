@@ -225,6 +225,8 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 				totalTimeoutMs: budget,
 				maxResponseBytes,
 				retries: requestConfig.retries,
+				cacheTtlMs: requestConfig.cacheTtlMs,
+				exaMonthlyBudgetUsd: requestConfig.exaMonthlyBudgetUsd,
 				// 只有真正走磁盘持久化时才创建宿主目录：
 				// 注入内存管理器或测试替身时不应产生任何文件系统副作用。
 				...(injectedTestBoundary ? {} : { stateDirectory: ensureStateDirectory(piStateDirectory()) }),

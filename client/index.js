@@ -1,8 +1,9 @@
 /**
- * DSH 客户端半侧：在「插件 → dsh-web-search → 配置」里管理 Exa API Key。
+ * DSH 客户端半侧：在「插件 → dsh-web-search → 配置」里管理 Exa API Key 与计费开关。
  *
  * 密钥经 DSH 凭据域写入（ctx.remote.credentials.set），宿主侧插件用
- * ctx.credentials.resolve("EXA_API_KEY") 读取；客户端从不在本地保存明文。
+ * ctx.credentials.resolve("EXA_API_KEY") 读取；开关写入该插件条目的
+ * allowBillable 配置。客户端从不保存明文密钥。
  */
 window.__ModuleLoader__.load({
 	id: "dsh-web-search",
@@ -12,10 +13,11 @@ window.__ModuleLoader__.load({
 		const React = require("react");
 		const NS = "dsh-web-search.settings";
 		const REF = "EXA_API_KEY";
+		const ENTRY = "web-search";
 
 		const zh = {
 			title: "网页搜索（Exa）",
-			description: "配置 Exa API Key 后，插件会在显式授权计费时使用 Exa 的 lite 档位（$4/1k 请求）。密钥写入 DSH 凭据库，不会出现在配置文件或日志里。",
+			description: "配置 Exa API Key 后，插件会在启用计费通道时使用 Exa lite 档位（$4/1k 请求）。密钥写入 DSH 凭据库，不会出现在配置文件或日志里。",
 			label: "Exa API Key",
 			placeholder: "粘贴 Exa API Key（exa_…）",
 			save: "保存",
@@ -29,11 +31,14 @@ window.__ModuleLoader__.load({
 			saved: "已保存",
 			cleared: "已清除",
 			empty: "密钥不能为空",
-			hint: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索）。还需要在插件配置里开启计费授权：cordis.patch.yml 的 web-search 条目设置 allowBillable: true。",
+			billing: "启用计费通道（allowBillable）",
+			billingHint: "关闭时只使用匿名通道；打开后，匿名通道全部失败才会用上面的密钥。",
+			billingFailed: "保存计费开关失败",
+			hint: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索），额度记账在插件内核里完成，用尽会自动跳过密钥通道。",
 		};
 		const en = {
 			title: "Web search (Exa)",
-			description: "With an Exa API key, the plugin uses Exa's lite tier ($4 per 1k requests) when billing is explicitly allowed. The key is stored in the DSH credential store, never in config files or logs.",
+			description: "With an Exa API key and billing enabled, the plugin uses Exa's lite tier ($4 per 1k requests). The key goes to the DSH credential store, never to config files or logs.",
 			label: "Exa API key",
 			placeholder: "Paste an Exa API key (exa_…)",
 			save: "Save",
@@ -47,7 +52,10 @@ window.__ModuleLoader__.load({
 			saved: "Saved",
 			cleared: "Cleared",
 			empty: "The key cannot be empty",
-			hint: "Exa Starter grants $10 per month (about 2,500 lite searches). Billing must also be allowed: set allowBillable: true on the web-search entry in cordis.patch.yml.",
+			billing: "Allow billable channels (allowBillable)",
+			billingHint: "When off, only anonymous channels run; when on, the key above is used after anonymous channels fail.",
+			billingFailed: "Could not save the billing switch",
+			hint: "Exa Starter grants $10 per month (about 2,500 lite searches). The budget is tracked in the plugin and skipped automatically when exhausted.",
 		};
 
 		/** 兼容 describe 的两种返回形态：单条视图或按 ref 的映射。 */
@@ -61,7 +69,7 @@ window.__ModuleLoader__.load({
 
 		function ExaKeyPanel(props) {
 			const t = props.t;
-			const [state, setState] = React.useState({ phase: "loading", configured: false, writable: true, value: "", message: null, tone: "muted" });
+			const [state, setState] = React.useState({ phase: "loading", configured: false, writable: true, value: "", message: null, tone: "muted", allowBillable: false });
 
 			const refresh = React.useCallback(async () => {
 				let response;
@@ -72,8 +80,10 @@ window.__ModuleLoader__.load({
 					setState((current) => ({ ...current, phase: "ready", message: t("loadFailed"), tone: "error" }));
 					return;
 				}
-				setState((current) => ({ ...current, phase: "ready", configured: view.configured === true, writable: view.writable !== false }));
-			}, [props.describe, t]);
+				let allowBillable = false;
+				try { allowBillable = props.allowBillable() === true; } catch { allowBillable = false; }
+				setState((current) => ({ ...current, phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable }));
+			}, [props.describe, props.allowBillable, t]);
 
 			React.useEffect(() => { void refresh(); }, [refresh]);
 
@@ -101,6 +111,17 @@ window.__ModuleLoader__.load({
 				}
 			};
 
+			const onToggleBilling = async (event) => {
+				const next = event.target.checked;
+				setState((current) => ({ ...current, allowBillable: next, message: null }));
+				try {
+					const saved = await props.setAllowBillable(next);
+					if (saved === false) throw new Error("not saved");
+				} catch {
+					setState((current) => ({ ...current, allowBillable: !next, message: t("billingFailed"), tone: "error" }));
+				}
+			};
+
 			const busy = state.phase === "saving";
 			const disabled = busy || state.writable === false;
 			const status = state.phase === "loading" ? t("loading") : state.configured ? t("configured") : t("missing");
@@ -124,6 +145,11 @@ window.__ModuleLoader__.load({
 					React.createElement("button", { type: "button", disabled: disabled, onClick: onSave, style: { padding: "6px 14px", borderRadius: "6px", cursor: disabled ? "default" : "pointer" } }, t("save")),
 					React.createElement("button", { type: "button", disabled: disabled || !state.configured, onClick: onClear, style: { padding: "6px 14px", borderRadius: "6px", cursor: disabled || !state.configured ? "default" : "pointer" } }, t("clear")),
 				),
+				React.createElement("label", { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "13px" } },
+					React.createElement("input", { type: "checkbox", checked: state.allowBillable, disabled: busy, onChange: onToggleBilling }),
+					React.createElement("span", null, t("billing")),
+				),
+				React.createElement("p", { style: { margin: 0, fontSize: "12px", opacity: 0.65, lineHeight: 1.5 } }, t("billingHint")),
 				note === null ? null : React.createElement("p", { style: { margin: 0, fontSize: "12px", color: state.tone === "error" ? "#d9534f" : "inherit", opacity: state.tone === "muted" ? 0.65 : 0.9 } }, note),
 				React.createElement("p", { style: { margin: 0, fontSize: "12px", opacity: 0.65, lineHeight: 1.5 } }, t("hint")),
 			);
@@ -131,6 +157,7 @@ window.__ModuleLoader__.load({
 
 		function apply(ctx) {
 			ctx.effect(() => ctx.locale.register(NS, { zh, en }), "web-search: dictionaries");
+			const form = () => ctx.configForms.get(ENTRY);
 			ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
 				name: "plugins.bundle.config",
 				key: "dsh-web-search",
@@ -139,12 +166,14 @@ window.__ModuleLoader__.load({
 					describe: () => ctx.remote.credentials.describe(REF),
 					set: (value) => ctx.remote.credentials.set(REF, value),
 					unset: () => typeof ctx.remote.credentials.unset === "function" ? ctx.remote.credentials.unset(REF) : Promise.reject(new Error("unset unavailable")),
+					allowBillable: () => form().getSnapshot().value?.allowBillable === true,
+					setAllowBillable: (value) => form().set("allowBillable", value),
 				}),
 			}, ExaKeyPanel));
 		}
 
 		exports.apply = apply;
-		exports.inject = ["remote", "slots", "locale"];
+		exports.inject = ["remote", "slots", "locale", "configForms"];
 		exports.NS = NS;
 		return module.exports;
 	},
