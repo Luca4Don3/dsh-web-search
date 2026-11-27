@@ -1,9 +1,54 @@
-/** DSH 客户端 bundle 的结构校验：manifest、模块注册与面板注入契约。 */
+/** DSH 客户端 bundle 的契约校验：清单、注入声明与面板读写。
+ *
+ * 这里用真实的 Cordis 上下文挂载插件，而不是手搓 ctx 对象：远端命名空间是
+ * 一个个独立注册的服务（`remote.credentials`），只声明 `remote` 拿不到子服务。
+ * 手写替身会掩盖这类注入缺陷，正是它让面板长期停在「读取凭据状态失败」。
+ */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { Context, Service } from "@deepseek-ai/cordis";
 
 const root = new URL("../", import.meta.url);
+const REF = "EXA_API_KEY";
+
+/** 加载 bundle，返回它注册的模块导出。 */
+function loadBundle(source) {
+	const fakeReact = {
+		createElement: (...args) => ({ args }),
+		useState: (value) => [value, () => {}],
+		useEffect: () => {},
+		useCallback: (fn) => fn,
+	};
+	const fakePrimitives = new Proxy({}, {
+		get: (_target, name) => (props) => ({ args: [String(name), props], name }),
+	});
+	let moduleExports;
+	globalThis.window = { __ModuleLoader__: { load: (entry) => {
+		assert.equal(entry.id, "dsh-web-search");
+		moduleExports = entry.factory((name) => {
+			if (name === "react") return fakeReact;
+			if (name === "@deepseek-ai/dsh-client-ui-primitives") return fakePrimitives;
+			throw new Error("unexpected module: " + name);
+		});
+	} } };
+	new Function(source)();
+	return moduleExports;
+}
+
+/** 用真实 Cordis 把 bundle 与它 inject 的服务一起挂起来。 */
+async function mount(bundle, services) {
+	const ctx = new Context();
+	const providers = ctx.plugin({ apply(providerCtx) {
+		for (const [name, service] of Object.entries(services)) {
+			Object.assign(new Service(providerCtx, name), service);
+		}
+	} });
+	await providers;
+	const client = ctx.plugin(bundle);
+	await client;
+	return { dispose: async () => { await client.dispose(); await providers.dispose(); } };
+}
 
 test("manifest 声明 web 客户端并导出 ./client", async () => {
 	const pkg = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
@@ -13,62 +58,60 @@ test("manifest 声明 web 客户端并导出 ./client", async () => {
 	assert.ok(pkg.files.includes("client"));
 });
 
-test("bundle 注册 plugins.bundle.config，注入凭据域与配置表单", async () => {
-	const source = await readFile(new URL("client/index.js", root), "utf8");
-	let registered;
-	let moduleExports;
-	const fakeReact = {
-		createElement: (...args) => ({ args }),
-		useState: (value) => [value, () => {}],
-		useEffect: () => {},
-		useCallback: (fn) => fn,
-	};
-	// primitives 只按名字返回占位构件：这里校验注册与注入契约，不渲染真实 DOM。
-	const fakePrimitives = new Proxy({}, {
-		get: (_target, name) => (props) => ({ args: [String(name), props] }),
-	});
-	globalThis.window = { __ModuleLoader__: { load: (entry) => {
-		assert.equal(entry.id, "dsh-web-search");
-		moduleExports = entry.factory((name) => {
-			if (name === "react") return fakeReact;
-			if (name === "@deepseek-ai/dsh-client-ui-primitives") return fakePrimitives;
-			throw new Error("unexpected module: " + name);
+test("必需服务逐个声明：remote.credentials 不能靠 remote 顺带", async () => {
+	const bundle = loadBundle(await readFile(new URL("client/index.js", root), "utf8"));
+	assert.deepEqual(bundle.inject, ["remote", "remote.credentials", "slots", "locale", "configForms"]);
+
+	// 反证：只声明 remote 时，真实 Cordis 会拒绝取子服务。
+	const ctx = new Context();
+	const providers = ctx.plugin({ apply(providerCtx) {
+		Object.assign(new Service(providerCtx, "remote"), {});
+		Object.assign(new Service(providerCtx, "remote.credentials"), {
+			describe: async () => ({ ok: true, value: {} }),
 		});
-	} } };
-	try {
-		new Function(source)();
-		assert.equal(typeof moduleExports.apply, "function");
-		assert.deepEqual(moduleExports.inject, ["remote", "slots", "locale", "configForms"]);
+	} });
+	await providers;
+	// Cordis 把 apply 抛出的错误收进 fiber 状态，所以在这里自己接住再断言。
+	let failure;
+	const partial = ctx.plugin({ inject: ["remote"], apply(applyCtx) {
+		try { applyCtx.remote.credentials; } catch (error) { failure = error; }
+	} });
+	await partial;
+	assert.match(failure?.message ?? "", /cannot get property "remote.credentials" without inject/u);
+	await providers.dispose();
+});
 
-		const calls = { locale: [], slots: [], configSet: [] };
-		const ctx = {
-			effect: (fn) => { if (typeof fn === "function") fn(); },
-			locale: { register: (ns, dict) => { calls.locale.push([ns, dict]); } },
-			slots: {
-				inject: (name, register) => { calls.slots.push([name, register]); },
-				register: (definition) => { registered = definition; return { dispose() {} }; },
+test("面板注册 plugins.bundle.config，并按远端契约读写凭据", async () => {
+	const bundle = loadBundle(await readFile(new URL("client/index.js", root), "utf8"));
+	const calls = { locale: [], slots: [], config: [] };
+	let registered;
+	const services = {
+		locale: { register: (ns, dict) => { calls.locale.push([ns, dict]); } },
+		slots: {
+			inject: (name, register) => { calls.slots.push([name, register]); },
+			register: (definition) => { registered = definition; return { dispose() {} }; },
+		},
+		remote: {},
+		"remote.credentials": {
+			// 远端契约：入参是 ref 数组，返回按 ref 建键的映射。
+			describe: async (refs) => {
+				assert.ok(Array.isArray(refs), "describe 必须收到 ref 数组");
+				calls.describeRefs = refs;
+				return { ok: true, value: { [refs[0]]: { configured: true, writable: true } } };
 			},
-			remote: { credentials: {
-				// 远端契约：入参是 ref 数组，返回值按 ref 建键。
-				describe: async (refs) => {
-					assert.ok(Array.isArray(refs), "describe 必须收到 ref 数组");
-					calls.describeRefs = refs;
-					return { ok: true, value: { [refs[0]]: { configured: true, writable: true } } };
-				},
-				set: async () => {},
-				unset: async () => {},
-			} },
-			configForms: { get: (id) => ({
-				getSnapshot: () => ({ value: { allowBillable: true } }),
-				set: (key, value) => { calls.configSet.push([id, key, value]); return true; },
-				}) },
-		};
-		moduleExports.apply(ctx);
+			set: async (ref, value) => { calls.set = [ref, value]; },
+			unset: async (ref) => { calls.unset = ref; },
+		},
+		configForms: { get: (id) => ({
+			getSnapshot: () => ({ value: { allowBillable: true } }),
+			set: (key, value) => { calls.config.push([id, key, value]); return true; },
+		}) },
+	};
 
+	const mounted = await mount(bundle, services);
+	try {
 		assert.equal(calls.locale.length, 1);
 		assert.equal(calls.locale[0][0], "dsh-web-search.settings");
-		assert.ok(calls.locale[0][1].zh.title.length > 0);
-		assert.ok(calls.locale[0][1].en.title.length > 0);
 		// 面板文案必须齐全，避免渲染出 undefined。
 		for (const key of ["keyLabel", "configured", "unset", "billingTitle", "billingHint", "save", "clear", "footnote"]) {
 			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
@@ -82,16 +125,20 @@ test("bundle 注册 plugins.bundle.config，注入凭据域与配置表单", asy
 		assert.equal(registered.locale, "dsh-web-search.settings");
 
 		const injected = registered.inject();
-		assert.equal(typeof injected.describe, "function");
 		// 契约：按 ref 建键的映射要能归一化出 configured。
 		assert.deepEqual(await injected.describe(), { configured: true, writable: true });
-		assert.deepEqual(calls.describeRefs, ["EXA_API_KEY"]);
-		assert.equal(typeof injected.set, "function");
-		assert.equal(typeof injected.unset, "function");
+		assert.deepEqual(calls.describeRefs, [REF]);
+
+		await injected.set("exa-value");
+		assert.deepEqual(calls.set, [REF, "exa-value"]);
+		await injected.unset();
+		assert.equal(calls.unset, REF);
+
 		assert.equal(injected.allowBillable(), true);
 		await injected.setAllowBillable(false);
-		assert.deepEqual(calls.configSet, [["web-search", "allowBillable", false]]);
+		assert.deepEqual(calls.config, [["web-search", "allowBillable", false]]);
 	} finally {
 		delete globalThis.window;
+		await mounted.dispose();
 	}
 });

@@ -124,7 +124,11 @@ window.__ModuleLoader__.load({
 
 			const refresh = React.useCallback(async () => {
 				let view;
-				try { view = await props.describe(); } catch { view = undefined; }
+				try { view = await props.describe(); } catch (error) {
+					// 面板只显示一句人话，原始原因留给页面控制台，便于下次定位。
+					props.log?.("credentials.describe failed", error);
+					view = undefined;
+				}
 				if (view === undefined) {
 					patch({ phase: "ready", status: t("loadFailed"), tone: "error" });
 					return;
@@ -239,12 +243,15 @@ window.__ModuleLoader__.load({
 					unset: () => typeof ctx.remote.credentials.unset === "function" ? ctx.remote.credentials.unset(REF) : Promise.reject(new Error("unset unavailable")),
 					allowBillable: () => form().getSnapshot().value?.allowBillable === true,
 					setAllowBillable: (value) => form().set("allowBillable", value),
+					log: (label, error) => console.error("[dsh-web-search]", label, error),
 				}),
 			}, ExaKeyPanel));
 		}
 
 		exports.apply = apply;
-		exports.inject = ["remote", "slots", "locale", "configForms"];
+		// Cordis 按服务名声明依赖：remote.<命名空间> 必须逐个写出，
+		// 只声明 remote 只得到外层服务，取子服务会被拒绝。
+		exports.inject = ["remote", "remote.credentials", "slots", "locale", "configForms"];
 		exports.NS = NS;
 		return module.exports;
 	},
