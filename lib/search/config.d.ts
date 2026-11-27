@@ -8,5 +8,7 @@ export interface SearchRequestConfig {
     cacheTtlMs: number;
     /** Exa 月度赠金额度（美元），0 表示不设上限。 */
     exaMonthlyBudgetUsd: number;
+    /** 自建 SearXNG 根地址；未设置时不启用该提供方。 */
+    searxngBaseUrl?: string;
 }
 export declare function readSearchRequestConfig(env?: NodeJS.ProcessEnv): SearchRequestConfig;

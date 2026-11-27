@@ -15,6 +15,7 @@ import { createSecretStore, type SecretStore } from "../auth/credentials.js";
 import { registerAuthCommand } from "./pi-auth-ui.js";
 import { BACKENDS, emptyPlanKeys, resolvePlanKeys } from "../auth/resolve.js";
 import type { ChannelHealth } from "../search/channel-health.js";
+import type { KeyProviderId } from "../search/contracts.js";
 import { getRoutingStatus, readRoutingConfig } from "../search/routing.js";
 import { createQuotaManager } from "../quota/core.js";
 import { safeSlice } from "../shared/truncate.js";
@@ -227,6 +228,7 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 				retries: requestConfig.retries,
 				cacheTtlMs: requestConfig.cacheTtlMs,
 				exaMonthlyBudgetUsd: requestConfig.exaMonthlyBudgetUsd,
+				...(requestConfig.searxngBaseUrl === undefined ? {} : { searxngBaseUrl: requestConfig.searxngBaseUrl }),
 				// 只有真正走磁盘持久化时才创建宿主目录：
 				// 注入内存管理器或测试替身时不应产生任何文件系统副作用。
 				...(injectedTestBoundary ? {} : { stateDirectory: ensureStateDirectory(piStateDirectory()) }),
@@ -234,7 +236,7 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 			}, {
 				resolveKey: async (backend) => keys[backend],
 				// TinyFish 是零凭据通道，不在解析集合内。
-				keyProviders: BACKENDS.filter((backend) => backend !== "tinyfish"),
+				keyProviders: BACKENDS.filter((backend) => backend !== "tinyfish" && backend !== "searxng") as readonly KeyProviderId[],
 				// Pi 的历史行为：允许粘贴含空格的密钥，并把脱敏后的底层诊断带进错误。
 				allowWhitespaceKeys: true,
 				includeErrorDetail: true,

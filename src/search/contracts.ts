@@ -5,10 +5,10 @@
  * 让同一份内核可以在两个宿主中复用，并保持离线可测。
  */
 
-export const PROVIDERS = ["exa", "tavily", "parallel", "firecrawl", "serpapi", "tinyfish"] as const;
+export const PROVIDERS = ["exa", "tavily", "parallel", "firecrawl", "serpapi", "tinyfish", "searxng"] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
-/** TinyFish 只有 keyless 匿名通道，永远不会解析凭据。 */
-export type KeyProviderId = Exclude<ProviderId, "tinyfish">;
+/** TinyFish 与 SearXNG 只有匿名通道，永远不会解析凭据。 */
+export type KeyProviderId = Exclude<ProviderId, "tinyfish" | "searxng">;
 
 export interface SearchRequest {
   readonly query: string;
@@ -47,6 +47,8 @@ export interface SearchOptions {
   readonly cacheTtlMs?: number;
   /** Exa 月度赠金额度（美元）；达到上限后跳过 Exa 密钥通道，0 表示不限。 */
   readonly exaMonthlyBudgetUsd?: number;
+  /** 自建 SearXNG 的根地址；未配置时该提供方不参与路由。 */
+  readonly searxngBaseUrl?: string;
 }
 
 /** 注入点只用于离线测试与宿主适配；生产取钥只在授权分支中执行。 */

@@ -7,9 +7,10 @@ import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const loaded = await jiti.import(fileURLToPath(new URL("../../src/hosts/pi.ts", import.meta.url)));
 const { createChannelHealth } = await jiti.import(fileURLToPath(new URL("../../src/search/channel-health.ts", import.meta.url)));
-const { PROVIDER_IDS, PROVIDERS } = await jiti.import(fileURLToPath(new URL("../../src/search/registry.ts", import.meta.url)));
+const { PROVIDER_IDS, PROVIDERS, supportsKeyChannel } = await jiti.import(fileURLToPath(new URL("../../src/search/registry.ts", import.meta.url)));
 const plugin = loaded.default ?? loaded;
-const KEY_NAMES = PROVIDER_IDS.map((provider) => PROVIDERS[provider].envVar);
+/** 只有计费后端才有"密钥环境变量"；匿名后端的 envVar 只是展示名（如 SEARXNG_URL）。 */
+const KEY_NAMES = PROVIDER_IDS.filter((provider) => supportsKeyChannel(provider)).map((provider) => PROVIDERS[provider].envVar);
 const keyFor = (provider) => `FAKE_ROUTING_TEST_KEY_${provider}`;
 
 function usageFixture(url) {
@@ -46,7 +47,7 @@ async function controlled(vars, fetcher, fn) {
 	process.env = new Proxy({
 		PI_WEB_SEARCH_RETRIES: "0",
 		PI_WEB_SEARCH_FREE_COOLDOWN_MS: "1000",
-		...Object.fromEntries(PROVIDER_IDS.map((provider) => [PROVIDERS[provider].envVar, keyFor(provider)])),
+		...Object.fromEntries(PROVIDER_IDS.filter((provider) => supportsKeyChannel(provider)).map((provider) => [PROVIDERS[provider].envVar, keyFor(provider)])),
 		...vars,
 	}, {
 		get(target, name) {

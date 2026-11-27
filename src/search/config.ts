@@ -8,6 +8,8 @@ export interface SearchRequestConfig {
 	cacheTtlMs: number;
 	/** Exa 月度赠金额度（美元），0 表示不设上限。 */
 	exaMonthlyBudgetUsd: number;
+	/** 自建 SearXNG 根地址；未设置时不启用该提供方。 */
+	searxngBaseUrl?: string;
 }
 
 /** 金额型环境变量：只接受有限的非负数，非法值立即报错。 */
@@ -39,5 +41,6 @@ export function readSearchRequestConfig(env: NodeJS.ProcessEnv = process.env): S
 		totalTimeoutMs: readInteger(env, "PI_WEB_SEARCH_TOTAL_TIMEOUT_MS", 90_000, 1_000, 600_000),
 		cacheTtlMs: readInteger(env, "PI_WEB_SEARCH_CACHE_TTL_MS", 0, 0, 3_600_000),
 		exaMonthlyBudgetUsd: readUsd(env, "PI_WEB_SEARCH_EXA_MONTHLY_USD", 10),
+		...(typeof env.SEARXNG_URL === "string" && env.SEARXNG_URL.trim().length > 0 ? { searxngBaseUrl: env.SEARXNG_URL.trim() } : {}),
 	};
 }

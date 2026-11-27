@@ -10,8 +10,8 @@ const loaded = await jiti.import(fileURLToPath(new URL("../../src/hosts/pi.ts", 
 const plugin = loaded.default ?? loaded;
 const { createQuotaManager } = await jiti.import(fileURLToPath(new URL("../../src/quota/core.ts", import.meta.url)));
 const { createPrivateQuotaStateStore } = await jiti.import(fileURLToPath(new URL("../../src/quota/state-store.ts", import.meta.url)));
-const { PROVIDER_IDS, PROVIDERS } = await jiti.import(fileURLToPath(new URL("../../src/search/registry.ts", import.meta.url)));
-const KEY_ENVS = Object.fromEntries(PROVIDER_IDS.map((id) => [id, PROVIDERS[id].envVar]));
+const { PROVIDER_IDS, PROVIDERS, supportsKeyChannel } = await jiti.import(fileURLToPath(new URL("../../src/search/registry.ts", import.meta.url)));
+const KEY_ENVS = Object.fromEntries(PROVIDER_IDS.filter((id) => id !== "searxng").map((id) => [id, PROVIDERS[id].envVar]));
 const PRIVATE_TEST_ROOT = fileURLToPath(new URL("../../../.temp/quota-validation/", import.meta.url));
 const fakeKey = (provider) => `FAKE_QUOTA_ROUTING_${provider.toUpperCase()}`;
 const tavilyBody = (remaining) => ({
@@ -53,6 +53,7 @@ async function withEnv(vars, fn) {
 		PI_WEB_SEARCH_TIMEOUT_MS: "1500",
 		PI_WEB_SEARCH_ALLOW_BILLABLE: "false",
 		...Object.fromEntries(Object.values(KEY_ENVS).map((name) => [name, undefined])),
+		SEARXNG_URL: undefined,
 		...vars,
 	};
 	process.env = new Proxy(values, {

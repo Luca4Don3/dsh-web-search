@@ -270,7 +270,8 @@ test("最多合法分块可累计至上限且不漏块", async () => {
 });
 
 test("默认上限会限制五个后端的成功与 HTTP 错误响应，超限不重试或冷却", async () => {
-	for (const backend of PROVIDER_IDS) {
+	// SearXNG 需要实例地址才参与路由，这里没有配置，单独排除。
+	for (const backend of PROVIDER_IDS.filter((id) => id !== "searxng")) {
 		for (const status of [200, 429, 500]) {
 			const health = createChannelHealth();
 			const tool = setup(health);

@@ -8,6 +8,8 @@ export interface RoutingConfig {
     freeCooldownMs: number;
     /** 仅显式设置环境变量时存在；undefined 使用额度管理器的分原因退避阶梯。 */
     cooldownOverrideMs?: number;
+    /** 自建 SearXNG 根地址；未配置时该提供方不进入路由。 */
+    searxngBaseUrl?: string;
 }
 export interface RoutingStep {
     backend: ProviderId;

@@ -49,6 +49,8 @@ export const Config: z<SchemaInput, SchemaOutput> = z.object({
 	cacheTtlMs: z.number().step(1).min(0).max(3_600_000).default(0),
 	/** Exa 月度赠金额度（美元），0 表示不设上限。 */
 	exaMonthlyBudgetUsd: z.number().min(0).max(10_000).default(10),
+	/** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
+	searxngUrl: z.string(),
 	/** 抓取侧的整次预算，与搜索预算相互独立。 */
 	fetchTimeoutMs: z.number().step(1).min(1).max(60_000).default(20_000),
 	fetchMaxResponseBytes: z.number().step(1).min(1).max(MAX_RESPONSE_BYTES).default(DEFAULT_MAX_RESPONSE_BYTES),
@@ -67,6 +69,7 @@ export interface DshConfig {
   stateDirectory?: string;
   cacheTtlMs?: number;
   exaMonthlyBudgetUsd?: number;
+  searxngUrl?: string;
   fetchTimeoutMs?: number;
   fetchMaxResponseBytes?: number;
   fetchMaxChars?: number;
@@ -327,6 +330,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					...(config.cooldownOverrideMs === undefined ? {} : { cooldownOverrideMs: config.cooldownOverrideMs }),
 					...(config.cacheTtlMs === undefined ? {} : { cacheTtlMs: config.cacheTtlMs }),
 					...(config.exaMonthlyBudgetUsd === undefined ? {} : { exaMonthlyBudgetUsd: config.exaMonthlyBudgetUsd }),
+					...(config.searxngUrl === undefined || config.searxngUrl.trim().length === 0 ? {} : { searxngBaseUrl: config.searxngUrl }),
 					stateDirectory,
 				}, {
 					...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),

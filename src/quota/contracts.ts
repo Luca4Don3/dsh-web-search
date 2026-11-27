@@ -5,7 +5,7 @@
  * 不把 Node 的 fs / crypto 拖进任何依赖图。
  */
 
-export type QuotaBackend = "exa" | "parallel" | "tavily" | "firecrawl" | "serpapi" | "tinyfish";
+export type QuotaBackend = "exa" | "parallel" | "tavily" | "firecrawl" | "serpapi" | "tinyfish" | "searxng";
 export type QuotaChannel = "anonymous" | "key";
 export type QuotaFailureReason = "rate_limited" | "quota_exhausted";
 

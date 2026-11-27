@@ -4,7 +4,7 @@ import { lstat, mkdir, open, readFile, readdir, rename, unlink } from "node:fs/p
 import { randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 
-export type QuotaBackend = "exa" | "parallel" | "tavily" | "firecrawl" | "serpapi" | "tinyfish";
+export type QuotaBackend = "exa" | "parallel" | "tavily" | "firecrawl" | "serpapi" | "tinyfish" | "searxng";
 export type QuotaChannel = "anonymous" | "key";
 export type QuotaFailureReason = "rate_limited" | "quota_exhausted";
 
@@ -45,7 +45,7 @@ export interface QuotaStateStore {
 	save(state: PersistedQuotaState): Promise<QuotaStateSaveResult>;
 }
 
-const BACKENDS = new Set<QuotaBackend>(["exa", "parallel", "tavily", "firecrawl", "serpapi", "tinyfish"]);
+const BACKENDS = new Set<QuotaBackend>(["exa", "parallel", "tavily", "firecrawl", "serpapi", "tinyfish", "searxng"]);
 const REASONS = new Set<QuotaFailureReason>(["rate_limited", "quota_exhausted"]);
 const MAX_ENTRIES = 512;
 

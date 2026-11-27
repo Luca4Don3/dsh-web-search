@@ -12,11 +12,11 @@ import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url);
 const loaded = await jiti.import(fileURLToPath(new URL("../../src/hosts/pi.ts", import.meta.url)));
 const plugin = loaded.default ?? loaded;
-const { PROVIDER_IDS, PROVIDERS, ANONYMOUS_PROVIDER_ORDER } = await jiti.import(
+const { PROVIDER_IDS, PROVIDERS, ANONYMOUS_PROVIDER_ORDER, supportsKeyChannel } = await jiti.import(
 	fileURLToPath(new URL("../../src/search/registry.ts", import.meta.url)),
 );
 const tinyfish = await jiti.import(fileURLToPath(new URL("../../src/search/providers/tinyfish.ts", import.meta.url)));
-const KEY_ENVS = Object.fromEntries(PROVIDER_IDS.map((id) => [id, PROVIDERS[id].envVar]));
+const KEY_ENVS = Object.fromEntries(PROVIDER_IDS.filter((id) => id !== "searxng").map((id) => [id, PROVIDERS[id].envVar]));
 const fakeKey = (provider) => `FAKE_TINYFISH_${provider.toUpperCase()}`;
 const resultsBody = JSON.stringify({
 	query: "pi 扩展",
@@ -57,6 +57,7 @@ async function withEnv(vars, fn) {
 		PI_WEB_SEARCH_TIMEOUT_MS: "1500",
 		PI_WEB_SEARCH_ALLOW_BILLABLE: "false",
 		...Object.fromEntries(Object.values(KEY_ENVS).map((name) => [name, undefined])),
+		SEARXNG_URL: undefined,
 		...vars,
 	};
 	process.env = new Proxy(values, {
@@ -275,7 +276,9 @@ test("auto 路由中 TinyFish 排在匿名候选最后，且未授权不读任�
 	const tool = setup(fakeStore(storeReads));
 	await withEnv({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true", TINYFISH_API_KEY: fakeKey("tinyfish"), EXA_API_KEY: fakeKey("exa") }, async (envReads) => {
 		const anonymous = ANONYMOUS_PROVIDER_ORDER;
-		assert.equal(anonymous[anonymous.length - 1], "tinyfish");
+		// SearXNG 是可选的自建兜底，排在最后；TinyFish 保持"keyless 最后一档"的语义。
+		assert.equal(anonymous[anonymous.length - 1], "searxng");
+		assert.equal(anonymous[anonymous.length - 2], "tinyfish");
 		assert.ok(!ANONYMOUS_PROVIDER_ORDER.includes("serpapi"));
 		await withFetch((call) => {
 			const host = call.url.includes("mcp.exa.ai") ? "exa"

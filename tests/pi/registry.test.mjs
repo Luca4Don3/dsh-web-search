@@ -11,7 +11,7 @@ const jiti = createJiti(import.meta.url);
 const registry = await jiti.import(fileURLToPath(registryUrl));
 
 test("registry 只含已登记 provider 的纯元数据且不声明 free-key 能力", async () => {
-	assert.deepEqual(registry.PROVIDER_IDS, ["exa", "parallel", "tavily", "firecrawl", "serpapi", "tinyfish"]);
+	assert.deepEqual(registry.PROVIDER_IDS, ["exa", "parallel", "tavily", "firecrawl", "serpapi", "tinyfish", "searxng"]);
 	assert.deepEqual(registry.BILLABLE_PROVIDER_ORDER, ["exa", "tavily", "parallel", "firecrawl", "serpapi"]);
 	assert.deepEqual(Object.keys(registry.PROVIDERS), [...registry.PROVIDER_IDS]);
 	for (const provider of registry.PROVIDER_IDS) {
@@ -29,6 +29,12 @@ test("registry 只含已登记 provider 的纯元数据且不声明 free-key 能
 	assert.deepEqual(registry.PROVIDERS.tinyfish.supportedTiers, ["anonymous"]);
 	assert.equal(registry.supportsKeyChannel("tinyfish"), false);
 	assert.equal(registry.hasAnonymousChannel("tinyfish"), true);
+	// SearXNG 同样是零凭据匿名通道：envVar 存的是实例地址而不是密钥。
+	assert.deepEqual(registry.PROVIDERS.searxng.supportedTiers, ["anonymous"]);
+	assert.equal(registry.PROVIDERS.searxng.protocol, "rest");
+	assert.equal(registry.PROVIDERS.searxng.envVar, "SEARXNG_URL");
+	assert.equal(registry.supportsKeyChannel("searxng"), false);
+	assert.equal(registry.hasAnonymousChannel("searxng"), true);
 	assert.equal(registry.isProviderId("unknown"), false);
 
 	const source = await readFile(registryUrl, "utf8");
@@ -37,13 +43,13 @@ test("registry 只含已登记 provider 的纯元数据且不声明 free-key 能
 });
 
 test("匿名 provider 顺序唯一且与匿名能力元数据一致", () => {
-	assert.deepEqual(registry.ANONYMOUS_PROVIDER_ORDER, ["exa", "tavily", "parallel", "firecrawl", "tinyfish"]);
+	assert.deepEqual(registry.ANONYMOUS_PROVIDER_ORDER, ["exa", "tavily", "parallel", "firecrawl", "tinyfish", "searxng"]);
 	for (const provider of registry.PROVIDER_IDS) {
 		assert.equal(registry.hasAnonymousChannel(provider), registry.PROVIDERS[provider].supportedTiers.includes("anonymous"));
 	}
 	assert.deepEqual(
 		registry.PROVIDER_IDS.filter((provider) => registry.hasAnonymousChannel(provider)),
-		["exa", "parallel", "tavily", "firecrawl", "tinyfish"],
+		["exa", "parallel", "tavily", "firecrawl", "tinyfish", "searxng"],
 	);
 	assert.throws(() => registry.getProviderMetadata("secret-value"), /未知的搜索 provider/);
 	assert.throws(() => registry.hasAnonymousChannel("secret-value"), /未知的搜索 provider/);

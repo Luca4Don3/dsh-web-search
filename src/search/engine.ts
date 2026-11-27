@@ -126,7 +126,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.4.0";
+const USER_AGENT = "dsh-web-search/0.5.0";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -208,6 +208,15 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 	if (options.allowBillable !== undefined && typeof options.allowBillable !== "boolean") throw new SearchError("INVALID_CONFIG");
 	if (options.exaMonthlyBudgetUsd !== undefined && (typeof options.exaMonthlyBudgetUsd !== "number" || !Number.isFinite(options.exaMonthlyBudgetUsd) || options.exaMonthlyBudgetUsd < 0 || options.exaMonthlyBudgetUsd > 10_000)) {
 		throw new SearchError("INVALID_CONFIG");
+	}
+	if (options.searxngBaseUrl !== undefined) {
+		if (typeof options.searxngBaseUrl !== "string") throw new SearchError("INVALID_CONFIG");
+		const trimmed = options.searxngBaseUrl.trim();
+		if (trimmed.length > 0) {
+			let parsed: URL;
+			try { parsed = new URL(trimmed); } catch { throw new SearchError("INVALID_CONFIG"); }
+			if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new SearchError("INVALID_CONFIG");
+		}
 	}
 	// 上限与 PI_WEB_SEARCH_TIMEOUT_MS 的接受范围一致（120000），避免外层放行的
 	// 合法值在内核处被二次拒绝；下限保持宽松，内核作为库允许更短的测试预算。
@@ -441,9 +450,14 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	function candidatesFor(request: SearchRequest, allowBillable: boolean): RouteStep[] {
 		const provider = request.provider ?? "auto";
 		if (provider !== "auto" && !isProviderId(provider)) throw new SearchError("INVALID_REQUEST");
-		const anonymous = provider === "auto"
+		// SearXNG 必须先配置实例地址；未配置时既不参与自动路由，也不接受显式选择。
+		const searxngReady = typeof settings.searxngBaseUrl === "string" && settings.searxngBaseUrl.trim().length > 0;
+		if (provider === "searxng" && !searxngReady) throw new SearchError("INVALID_CONFIG", "searxng 未配置实例地址");
+		const available = (backend: ProviderId): boolean => backend !== "searxng" || searxngReady;
+		const anonymous = (provider === "auto"
 			? [...ANONYMOUS_PROVIDER_ORDER]
-			: getProviderMetadata(provider).supportedTiers.includes("anonymous") ? [provider] : [];
+			: getProviderMetadata(provider).supportedTiers.includes("anonymous") ? [provider] : []
+		).filter(available);
 		const billable: ProviderId[] = allowBillable
 			? provider === "auto"
 				? [...BILLABLE_PROVIDER_ORDER]
@@ -614,7 +628,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		const { backend, channel } = step;
 		// Exa 的匿名通道是官方 MCP；密钥通道改走 REST，换取 lite 档位与请求头认证。
 		if (isApiBackend(backend) && !(backend === "exa" && channel === "free")) {
-			return buildApiRequest(backend, query, numResults, channel === "key" ? step.apiKey : undefined, channel);
+			return buildApiRequest(backend, query, numResults, channel === "key" ? step.apiKey : undefined, channel, settings.searxngBaseUrl);
 		}
 		const headers: Record<string, string> = { accept: "application/json, text/event-stream", "content-type": "application/json", "user-agent": USER_AGENT };
 		if (backend === "parallel" && channel === "key" && step.apiKey !== undefined) headers.authorization = `Bearer ${step.apiKey}`;

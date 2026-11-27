@@ -1,17 +1,18 @@
 /** 原生 REST 服务提供方的薄兼容分发层；不执行网络请求。 */
-import { httpKind, type SearchErrorKind, type WebSource } from "./core.js";
+import { BackendError, httpKind, type SearchErrorKind, type WebSource } from "./core.js";
 import { parseFirecrawlResponse, buildFirecrawlRequest } from "./providers/firecrawl.js";
 import { parseSerpApiResponse, buildSerpApiRequest } from "./providers/serpapi.js";
 import { parseTavilyResponse, buildTavilyRequest } from "./providers/tavily.js";
 import { buildExaRequest, exaHttpKind, parseExaResponse } from "./providers/exa.js";
+import { buildSearxngRequest, parseSearxngResponse } from "./providers/searxng.js";
 import type { ApiChannel, RequestSpec } from "./protocol.js";
 
 /** Exa 的密钥通道走 REST；匿名通道不走这里，仍由引擎使用官方 MCP。 */
-export type ApiBackend = "tavily" | "firecrawl" | "serpapi" | "exa";
+export type ApiBackend = "tavily" | "firecrawl" | "serpapi" | "exa" | "searxng";
 export type { RequestSpec } from "./protocol.js";
 
 type ProviderAdapter = {
-	build: (query: string, maxResults: number, key: string | undefined, channel: ApiChannel) => RequestSpec;
+	build: (query: string, maxResults: number, key: string | undefined, channel: ApiChannel, baseUrl?: string) => RequestSpec;
 	parse: (body: string, maxResults: number) => WebSource[];
 	httpKind: (status: number, detail: string) => SearchErrorKind;
 };
@@ -39,6 +40,16 @@ const API_PROVIDERS: Record<ApiBackend, ProviderAdapter> = {
 		parse: parseExaResponse,
 		httpKind: exaHttpKind,
 	},
+	searxng: {
+		build: (query, maxResults, _key, _channel, baseUrl) => {
+			if (baseUrl === undefined || baseUrl.trim().length === 0) {
+				throw new BackendError("searxng 未配置实例地址", "protocol_error");
+			}
+			return buildSearxngRequest(baseUrl, query, maxResults);
+		},
+		parse: parseSearxngResponse,
+		httpKind,
+	},
 };
 
 export function isApiBackend(backend: string): backend is ApiBackend {
@@ -52,8 +63,9 @@ export function buildApiRequest(
 	numResults: number,
 	key?: string,
 	channel: ApiChannel = "key",
+	baseUrl?: string,
 ): RequestSpec {
-	return API_PROVIDERS[backend].build(query, numResults, key, channel);
+	return API_PROVIDERS[backend].build(query, numResults, key, channel, baseUrl);
 }
 
 /** 保留统一入口使用的原生响应解析接口。 */

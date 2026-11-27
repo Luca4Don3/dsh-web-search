@@ -18,6 +18,8 @@ export interface RoutingConfig {
 	freeCooldownMs: number;
 	/** 仅显式设置环境变量时存在；undefined 使用额度管理器的分原因退避阶梯。 */
 	cooldownOverrideMs?: number;
+	/** 自建 SearXNG 根地址；未配置时该提供方不进入路由。 */
+	searxngBaseUrl?: string;
 }
 
 export interface RoutingStep {
@@ -83,10 +85,13 @@ export function readRoutingConfig(env: Readonly<Record<string, string | undefine
 		freeCooldownMs = parsed;
 	}
 
+	const rawSearxng = env.SEARXNG_URL;
+	const searxngBaseUrl = typeof rawSearxng === "string" && rawSearxng.trim().length > 0 ? rawSearxng.trim() : undefined;
 	return {
 		allowBillable,
 		freeCooldownMs,
 		...(cooldownValue === undefined ? {} : { cooldownOverrideMs: freeCooldownMs }),
+		...(searxngBaseUrl === undefined ? {} : { searxngBaseUrl }),
 	};
 }
 
@@ -94,9 +99,13 @@ export function readRoutingConfig(env: Readonly<Record<string, string | undefine
 export function buildRouteCandidates(provider: Provider, config: RoutingConfig): RoutingStep[] {
 	if (provider !== "auto") getProviderMetadata(provider);
 
-	const anonymous = provider === "auto"
+	// SearXNG 必须先配置实例地址；未配置时既不参与自动路由，也不接受显式选择。
+	const available = (backend: ProviderId): boolean => backend !== "searxng" || (config.searxngBaseUrl?.trim().length ?? 0) > 0;
+	if (provider === "searxng" && !available("searxng")) throw new Error("searxng 未配置实例地址（SEARXNG_URL）");
+	const anonymous = (provider === "auto"
 		? ANONYMOUS_PROVIDER_ORDER
-		: hasAnonymousChannel(provider) ? [provider] : [];
+		: hasAnonymousChannel(provider) ? [provider] : []
+	).filter(available);
 	if (!config.allowBillable && provider !== "auto" && anonymous.length === 0) {
 		throw new Error(`${provider} 已被 PI_WEB_SEARCH_ALLOW_BILLABLE=false 禁用；当前仅允许匿名通道`);
 	}

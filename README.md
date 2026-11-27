@@ -10,7 +10,7 @@
 | 抓取 | 向 `ctx.web` 注册提供方 `local-first` | 注册模型工具 `web_fetch` |
 | 密钥菜单 | —（配置来自 Cordis 配置） | `/web-search-auth` 命令 |
 
-匿名顺序为 **Exa → Tavily → Parallel → Firecrawl → TinyFish（keyless）**；计费顺序为 **Exa → Tavily → Parallel → Firecrawl → SerpApi**。默认禁止计费，只有显式授权且在匿名通道全部失败后才会尝试密钥通道。TinyFish 只有零凭据匿名通道。
+匿名顺序为 **Exa → Tavily → Parallel → Firecrawl → TinyFish（keyless）→ SearXNG（自建，配置后启用）**；计费顺序为 **Exa → Tavily → Parallel → Firecrawl → SerpApi**。默认禁止计费，只有显式授权且在匿名通道全部失败后才会尝试密钥通道。TinyFish 只有零凭据匿名通道。
 
 ## 结构
 
@@ -125,6 +125,7 @@ pi install "$PWD"
 | `stateDirectory` | `$DSH_HOME/config/web-search` | 冷却与额度账本目录 |
 | `cacheTtlMs` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
 | `exaMonthlyBudgetUsd` | `10` | Exa 月度赠金额度（美元），用尽后跳过密钥通道 |
+| `searxngUrl` | 未设置 | 自建 SearXNG 根地址；留空则不启用该提供方 |
 | `fetchTimeoutMs` | `20000` | 抓取总预算，毫秒 |
 | `fetchMaxResponseBytes` | `5242880` | 抓取解压后响应体上限 |
 | `fetchMaxChars` | `24000` | 抓取正文上限 |
@@ -143,6 +144,7 @@ pi install "$PWD"
 | `PI_WEB_SEARCH_FREE_COOLDOWN_MS` | 未设置 | 固定冷却覆盖 |
 | `PI_WEB_SEARCH_CACHE_TTL_MS` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
 | `PI_WEB_SEARCH_EXA_MONTHLY_USD` | `10` | Exa 月度赠金额度（美元），`0` 表示不限 |
+| `SEARXNG_URL` | 未设置 | 自建 SearXNG 根地址；留空则不启用该提供方 |
 | `PI_WEB_FETCH_TIMEOUT_MS` | `20000` | 抓取总预算 |
 | `PI_WEB_FETCH_MAX_RESPONSE_BYTES` | `5242880` | 抓取响应体上限 |
 | `PI_WEB_FETCH_MAX_CHARS` | `24000` | 抓取正文上限 |
@@ -150,6 +152,15 @@ pi install "$PWD"
 | `PI_WEB_FETCH_REMOTE_FALLBACK` | `off` | 远程回退；当前只接受 `off`，设为 `jina` 会在任何请求前明确报错 |
 
 密钥：`EXA_API_KEY`、`TAVILY_API_KEY`、`PARALLEL_API_KEY`、`FIRECRAWL_API_KEY`、`SERPAPI_API_KEY`。TinyFish 始终 keyless，不读取 `TINYFISH_API_KEY`。
+
+### SearXNG（自建零成本兜底）
+
+把 `SEARXNG_URL`（Pi）或 `searxngUrl`（DSH）指向自建实例根地址即可启用：
+
+- 只走匿名通道，不读取任何密钥；
+- 实例需要允许 JSON 输出（`search.formats` 包含 `json`），否则请求返回 HTML，插件会报协议错误；
+- 未配置地址时该提供方既不出现在 `auto` 路由里，也不能被显式选择（报 `INVALID_CONFIG`）；
+- 请求参数固定为 `format=json&language=zh-CN&safesearch=0`，不携带 Cookie 或认证头。
 
 ### Exa 密钥通道（$10 月度赠金）
 

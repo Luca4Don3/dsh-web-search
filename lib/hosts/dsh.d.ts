@@ -35,6 +35,7 @@ export interface DshConfig {
     stateDirectory?: string;
     cacheTtlMs?: number;
     exaMonthlyBudgetUsd?: number;
+    searxngUrl?: string;
     fetchTimeoutMs?: number;
     fetchMaxResponseBytes?: number;
     fetchMaxChars?: number;

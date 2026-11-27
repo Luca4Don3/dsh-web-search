@@ -1,12 +1,12 @@
 /** 搜索 provider 的纯元数据目录；不依赖认证、凭据或运行时状态。 */
 import type { ProviderId } from "./contracts.js";
-export declare const PROVIDER_IDS: readonly ["exa", "parallel", "tavily", "firecrawl", "serpapi", "tinyfish"];
+export declare const PROVIDER_IDS: readonly ["exa", "parallel", "tavily", "firecrawl", "serpapi", "tinyfish", "searxng"];
 export type AccessTier = "anonymous" | "free-key" | "billable";
 /**
  * 匿名候选顺序。TinyFish 只有 keyless 匿名通道，且服务端强制每日限额较小、
  * 可能为共享额度池，因此排在最后作为补充，不作为主力通道。
  */
-export declare const ANONYMOUS_PROVIDER_ORDER: readonly ["exa", "tavily", "parallel", "firecrawl", "tinyfish"];
+export declare const ANONYMOUS_PROVIDER_ORDER: readonly ["exa", "tavily", "parallel", "firecrawl", "tinyfish", "searxng"];
 export declare const BILLABLE_PROVIDER_ORDER: readonly ["exa", "tavily", "parallel", "firecrawl", "serpapi"];
 export declare const PROVIDERS: Readonly<Record<ProviderId, {
     readonly id: ProviderId;

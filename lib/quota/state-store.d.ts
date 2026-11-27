@@ -1,4 +1,4 @@
-export type QuotaBackend = "exa" | "parallel" | "tavily" | "firecrawl" | "serpapi" | "tinyfish";
+export type QuotaBackend = "exa" | "parallel" | "tavily" | "firecrawl" | "serpapi" | "tinyfish" | "searxng";
 export type QuotaChannel = "anonymous" | "key";
 export type QuotaFailureReason = "rate_limited" | "quota_exhausted";
 export interface PersistedQuotaEntry {
