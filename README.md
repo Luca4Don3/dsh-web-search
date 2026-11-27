@@ -158,6 +158,15 @@ Exa 的匿名通道是官方 MCP，受共享限流；配置 `EXA_API_KEY` 并显
 
 计费授权默认关闭：DSH 在 Cordis 配置里设置 `allowBillable: true`，Pi 设置 `PI_WEB_SEARCH_ALLOW_BILLABLE=true`。
 
+#### 在 DSH 插件页配置 Exa key
+
+侧栏 **插件 → 已安装插件 → dsh-web-search → 配置**，在「网页搜索（Exa）」面板里粘贴 Exa API Key 并保存：
+
+- 密钥写入 DSH 凭据域（`ctx.credentials`），宿主侧插件在每次搜索时读取；不会写入 `cordis.patch.yml`，也不会出现在日志里；
+- 环境变量 `EXA_API_KEY` 仍然优先于凭据库；
+- 同一面板可「清除」已保存的密钥；
+- 还需要在 profile 的 `cordis.patch.yml` 里给 `web-search` 条目加 `allowBillable: true`，插件才会使用密钥通道。
+
 ## 排障
 
 ### `configured web provider "free-first" is not registered`

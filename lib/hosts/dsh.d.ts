@@ -10,6 +10,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import z from "@deepseek-ai/schemastery";
 import { type WebFetchProvider, type WebFetchRequest, type WebFetchResult, type WebSearchProvider, type WebSearchRequest, type WebSearchResult } from "@deepseek-ai/dsh-web";
 import { createSearchEngine, clampResults, renderOutcome, type SearchOutcomeResult } from "../search/engine.js";
+import type { ProviderId } from "../search/contracts.js";
 import type { SearchEngine } from "../search/contracts.js";
 import { type FetchDependencies } from "../fetch/index.js";
 import { readWebFetchConfig } from "../fetch/config.js";
@@ -37,6 +38,13 @@ export interface DshConfig {
     fetchMaxChars?: number;
     fetchMaxRedirects?: number;
 }
+/**
+ * 解析单个后端的密钥：环境变量优先，其次 DSH 凭据域。
+ *
+ * 插件页写入的 Exa key 落在 DSH 凭据库里，这里读出来交给搜索内核；
+ * 任何读取失败都降级为 undefined，匿名通道与显式诊断不被凭据库问题阻断。
+ */
+export declare function resolveHostKey(ctx: unknown, provider: ProviderId, env?: Readonly<Record<string, string | undefined>>, signal?: AbortSignal): Promise<string | undefined>;
 /** 遵循官方 DSH_HOME 的路径规则，但不读取任何宿主配置或凭据文件。 */
 export declare function defaultStateDirectory(env?: Readonly<Record<string, string | undefined>>): string;
 /** 搜索提供方：把内核结果收敛为 DSH 的 `WebSearchResult`。 */

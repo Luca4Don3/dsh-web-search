@@ -20,6 +20,8 @@ import {
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { createSearchEngine, clampResults, renderOutcome, type SearchOutcomeResult } from "../search/engine.js";
+import { getProviderMetadata } from "../search/registry.js";
+import type { ProviderId } from "../search/contracts.js";
 import type { SearchEngine } from "../search/contracts.js";
 import { fetchPage, FetchError, safeDisplayUrl, type FetchDependencies } from "../fetch/index.js";
 import { DEFAULT_TIMEOUT_MS as DEFAULT_FETCH_TIMEOUT_MS, readWebFetchConfig } from "../fetch/config.js";
@@ -63,6 +65,37 @@ export interface DshConfig {
   fetchMaxResponseBytes?: number;
   fetchMaxChars?: number;
   fetchMaxRedirects?: number;
+}
+
+/** DSH 凭据域（dsh-credentials）的可选接缝；不存在时保持环境变量语义。 */
+interface CredentialSeam {
+	resolve?: (ref: string) => Promise<{ value?: unknown } | undefined>;
+}
+
+/**
+ * 解析单个后端的密钥：环境变量优先，其次 DSH 凭据域。
+ *
+ * 插件页写入的 Exa key 落在 DSH 凭据库里，这里读出来交给搜索内核；
+ * 任何读取失败都降级为 undefined，匿名通道与显式诊断不被凭据库问题阻断。
+ */
+export async function resolveHostKey(
+	ctx: unknown,
+	provider: ProviderId,
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	signal?: AbortSignal,
+): Promise<string | undefined> {
+	const ref = getProviderMetadata(provider).envVar;
+	const direct = env[ref];
+	if (typeof direct === "string" && direct.trim().length > 0) return direct.trim();
+	const seam = (ctx as { credentials?: CredentialSeam } | null | undefined)?.credentials;
+	if (typeof seam?.resolve !== "function" || signal?.aborted === true) return undefined;
+	try {
+		const found = await seam.resolve(ref);
+		const value = found?.value;
+		return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** 遵循官方 DSH_HOME 的路径规则，但不读取任何宿主配置或凭据文件。 */
@@ -273,6 +306,9 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			if (typeof stateDirectory !== "string" || stateDirectory.length === 0 || !isAbsolute(stateDirectory)) {
 				throw new WebError("冷却状态目录必须为绝对路径", "WEB_SEARCH_INVALID_CONFIG");
 			}
+			// 环境变量优先，其次 DSH 凭据域；测试注入的解析器保持最高优先级。
+			const env = dependencies.env ?? process.env;
+			const resolveKey = dependencies.resolveKey ?? ((provider: ProviderId, signal: AbortSignal) => resolveHostKey(ctx, provider, env, signal));
 			let engine: SearchEngine;
 			try {
 				engine = createSearchEngine({
@@ -287,7 +323,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 				}, {
 					...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
 					...(dependencies.env === undefined ? {} : { env: dependencies.env }),
-					...(dependencies.resolveKey === undefined ? {} : { resolveKey: dependencies.resolveKey as never }),
+					resolveKey: resolveKey as never,
 					...(dependencies.clock === undefined ? {} : { clock: dependencies.clock }),
 				});
 			} catch {

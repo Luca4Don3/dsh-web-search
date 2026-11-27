@@ -26,11 +26,15 @@
       "types": "./lib/search/index.d.ts",
       "default": "./lib/search/index.js"
     },
+    "./client": {
+      "default": "./client/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "src",
+    "client",
     "pi.ts",
     "cordis.patch.yml",
     "README.md",
@@ -64,6 +68,14 @@
   "dsh": {
     "bundle": {
       "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   },
   "pi": {
