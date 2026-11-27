@@ -24,48 +24,14 @@ type VolatileFlag = boolean | {
 } | undefined;
 /** 读取 volatile 布尔：普通对象里的裸布尔与运行时的可观察值都接受。 */
 export declare function readFlag(value: VolatileFlag): boolean;
-/** 没有秘密值、凭据源或可由模型覆盖的费用开关。 */
-export declare const Config: z<Schemastery.ObjectS<NoInfer<{
-    allowBillable: z<boolean, boolean, "volatile-defined">;
-    timeoutMs: z<number, number, "defined">;
-    totalTimeoutMs: z<number, number, "defined">;
-    maxResponseBytes: z<number, number, "defined">;
-    maxChars: z<number, number, "defined">;
-    retries: z<number, number, "defined">;
-    cooldownOverrideMs: z<number, number, "plain">;
-    stateDirectory: z<string, string, "plain">;
-    /** 成功结果的内存缓存时长（毫秒，0 关闭）。 */
-    cacheTtlMs: z<number, number, "defined">;
-    /** Exa 月度赠金额度（美元），0 表示不设上限。 */
-    exaMonthlyBudgetUsd: z<number, number, "defined">;
-    /** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
-    searxngUrl: z<string, string, "plain">;
-    /** 抓取侧的整次预算，与搜索预算相互独立。 */
-    fetchTimeoutMs: z<number, number, "defined">;
-    fetchMaxResponseBytes: z<number, number, "defined">;
-    fetchMaxChars: z<number, number, "defined">;
-    fetchMaxRedirects: z<number, number, "defined">;
-}>>, Schemastery.ObjectT<NoInfer<{
-    allowBillable: z<boolean, boolean, "volatile-defined">;
-    timeoutMs: z<number, number, "defined">;
-    totalTimeoutMs: z<number, number, "defined">;
-    maxResponseBytes: z<number, number, "defined">;
-    maxChars: z<number, number, "defined">;
-    retries: z<number, number, "defined">;
-    cooldownOverrideMs: z<number, number, "plain">;
-    stateDirectory: z<string, string, "plain">;
-    /** 成功结果的内存缓存时长（毫秒，0 关闭）。 */
-    cacheTtlMs: z<number, number, "defined">;
-    /** Exa 月度赠金额度（美元），0 表示不设上限。 */
-    exaMonthlyBudgetUsd: z<number, number, "defined">;
-    /** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
-    searxngUrl: z<string, string, "plain">;
-    /** 抓取侧的整次预算，与搜索预算相互独立。 */
-    fetchTimeoutMs: z<number, number, "defined">;
-    fetchMaxResponseBytes: z<number, number, "defined">;
-    fetchMaxChars: z<number, number, "defined">;
-    fetchMaxRedirects: z<number, number, "defined">;
-}>>, "plain">;
+/**
+ * 没有秘密值、凭据源或可由模型覆盖的费用开关。
+ *
+ * 显式标注 z 的泛型：宿主依赖树里可能同时存在多份 schemastery，让 tsc
+ * 推断会要求引用嵌套副本（TS2742），生成的声明文件因此不可移植。
+ * volatile 字段让推断出的入参类型无法手工命名，这里用 any 保留可移植性。
+ */
+export declare const Config: z<any, any>;
 export interface DshConfig {
     allowBillable?: VolatileFlag;
     timeoutMs?: number;
@@ -130,47 +96,7 @@ export declare function createPlugin(dependencies?: {
 }): {
     name: string;
     inject: string[];
-    Config: z<Schemastery.ObjectS<NoInfer<{
-        allowBillable: z<boolean, boolean, "volatile-defined">;
-        timeoutMs: z<number, number, "defined">;
-        totalTimeoutMs: z<number, number, "defined">;
-        maxResponseBytes: z<number, number, "defined">;
-        maxChars: z<number, number, "defined">;
-        retries: z<number, number, "defined">;
-        cooldownOverrideMs: z<number, number, "plain">;
-        stateDirectory: z<string, string, "plain">;
-        /** 成功结果的内存缓存时长（毫秒，0 关闭）。 */
-        cacheTtlMs: z<number, number, "defined">;
-        /** Exa 月度赠金额度（美元），0 表示不设上限。 */
-        exaMonthlyBudgetUsd: z<number, number, "defined">;
-        /** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
-        searxngUrl: z<string, string, "plain">;
-        /** 抓取侧的整次预算，与搜索预算相互独立。 */
-        fetchTimeoutMs: z<number, number, "defined">;
-        fetchMaxResponseBytes: z<number, number, "defined">;
-        fetchMaxChars: z<number, number, "defined">;
-        fetchMaxRedirects: z<number, number, "defined">;
-    }>>, Schemastery.ObjectT<NoInfer<{
-        allowBillable: z<boolean, boolean, "volatile-defined">;
-        timeoutMs: z<number, number, "defined">;
-        totalTimeoutMs: z<number, number, "defined">;
-        maxResponseBytes: z<number, number, "defined">;
-        maxChars: z<number, number, "defined">;
-        retries: z<number, number, "defined">;
-        cooldownOverrideMs: z<number, number, "plain">;
-        stateDirectory: z<string, string, "plain">;
-        /** 成功结果的内存缓存时长（毫秒，0 关闭）。 */
-        cacheTtlMs: z<number, number, "defined">;
-        /** Exa 月度赠金额度（美元），0 表示不设上限。 */
-        exaMonthlyBudgetUsd: z<number, number, "defined">;
-        /** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
-        searxngUrl: z<string, string, "plain">;
-        /** 抓取侧的整次预算，与搜索预算相互独立。 */
-        fetchTimeoutMs: z<number, number, "defined">;
-        fetchMaxResponseBytes: z<number, number, "defined">;
-        fetchMaxChars: z<number, number, "defined">;
-        fetchMaxRedirects: z<number, number, "defined">;
-    }>>, "plain">;
+    Config: z<any, any>;
     apply(ctx: Context, config?: DshConfig): void;
 };
 /** 默认导出遵循官方宿主插件的命名导出约定。 */

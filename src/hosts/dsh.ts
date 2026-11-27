@@ -8,6 +8,7 @@
  */
 import type { Context } from "@deepseek-ai/cordis";
 import z from "@deepseek-ai/schemastery";
+
 import {
 	WebError,
 	type WebFetchProvider,
@@ -41,8 +42,14 @@ export function readFlag(value: VolatileFlag): boolean {
 	return typeof value?.get === "function" && value.get() === true;
 }
 
-/** 没有秘密值、凭据源或可由模型覆盖的费用开关。 */
-export const Config = z.object({
+/**
+ * 没有秘密值、凭据源或可由模型覆盖的费用开关。
+ *
+ * 显式标注 z 的泛型：宿主依赖树里可能同时存在多份 schemastery，让 tsc
+ * 推断会要求引用嵌套副本（TS2742），生成的声明文件因此不可移植。
+ * volatile 字段让推断出的入参类型无法手工命名，这里用 any 保留可移植性。
+ */
+export const Config: z<any, any> = z.object({
 	// volatile：DSH 设置表单只投影 volatile 字段，插件页的「启用计费通道」写回的就是它。
 	allowBillable: z.boolean().default(false).volatile(),
 	timeoutMs: z.number().step(1).min(1).max(60_000).default(25_000),
