@@ -90,13 +90,21 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(style);
 		}
 
-		/** 兼容 describe 的两种返回形态：单条视图或按 ref 的映射。 */
-		function viewOf(response) {
+		/**
+		 * 归一化凭据视图。
+		 *
+		 * 远端 `credentials.describe` 的入参是 ref 数组、返回按 ref 建键的映射；
+		 * 这里同时容忍单条视图，避免旧宿主形态让面板整体报错。
+		 */
+		function normalizeCredential(response, ref) {
 			if (!response || response.ok !== true) return undefined;
 			const value = response.value;
 			if (!value || typeof value !== "object") return { configured: false, writable: true };
-			const nested = value[REF];
-			return nested && typeof nested === "object" ? nested : value;
+			const nested = value[ref];
+			if (nested && typeof nested === "object") return nested;
+			if (typeof value.configured === "boolean") return value;
+			const first = Object.values(value).find((item) => item && typeof item === "object");
+			return first ?? { configured: false, writable: true };
 		}
 
 		/** 凭据，发送走行内按钮，状态与错误都收敛在一行里。 */
@@ -115,9 +123,8 @@ window.__ModuleLoader__.load({
 			const patch = (next) => setState((current) => ({ ...current, ...next }));
 
 			const refresh = React.useCallback(async () => {
-				let response;
-				try { response = await props.describe(); } catch { response = undefined; }
-				const view = viewOf(response);
+				let view;
+				try { view = await props.describe(); } catch { view = undefined; }
 				if (view === undefined) {
 					patch({ phase: "ready", status: t("loadFailed"), tone: "error" });
 					return;
@@ -221,7 +228,13 @@ window.__ModuleLoader__.load({
 				key: "dsh-web-search",
 				locale: NS,
 				inject: () => ({
-					describe: () => ctx.remote.credentials.describe(REF),
+					// 远端 describe 的入参是 ref 数组，返回值按 ref 建键。
+					describe: async () => {
+						const credentials = ctx.remote.credentials;
+						if (credentials === undefined) return undefined;
+						const response = await credentials.describe([REF]);
+						return normalizeCredential(response, REF);
+					},
 					set: (value) => ctx.remote.credentials.set(REF, value),
 					unset: () => typeof ctx.remote.credentials.unset === "function" ? ctx.remote.credentials.unset(REF) : Promise.reject(new Error("unset unavailable")),
 					allowBillable: () => form().getSnapshot().value?.allowBillable === true,

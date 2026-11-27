@@ -49,7 +49,12 @@ test("bundle 注册 plugins.bundle.config，注入凭据域与配置表单", asy
 				register: (definition) => { registered = definition; return { dispose() {} }; },
 			},
 			remote: { credentials: {
-				describe: async () => ({ ok: true, value: { configured: true, writable: true } }),
+				// 远端契约：入参是 ref 数组，返回值按 ref 建键。
+				describe: async (refs) => {
+					assert.ok(Array.isArray(refs), "describe 必须收到 ref 数组");
+					calls.describeRefs = refs;
+					return { ok: true, value: { [refs[0]]: { configured: true, writable: true } } };
+				},
 				set: async () => {},
 				unset: async () => {},
 			} },
@@ -78,6 +83,9 @@ test("bundle 注册 plugins.bundle.config，注入凭据域与配置表单", asy
 
 		const injected = registered.inject();
 		assert.equal(typeof injected.describe, "function");
+		// 契约：按 ref 建键的映射要能归一化出 configured。
+		assert.deepEqual(await injected.describe(), { configured: true, writable: true });
+		assert.deepEqual(calls.describeRefs, ["EXA_API_KEY"]);
 		assert.equal(typeof injected.set, "function");
 		assert.equal(typeof injected.unset, "function");
 		assert.equal(injected.allowBillable(), true);
