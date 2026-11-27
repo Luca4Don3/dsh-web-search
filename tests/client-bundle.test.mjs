@@ -23,15 +23,19 @@ test("bundle 注册 plugins.bundle.config，注入凭据域与配置表单", asy
 		useEffect: () => {},
 		useCallback: (fn) => fn,
 	};
+	// primitives 只按名字返回占位构件：这里校验注册与注入契约，不渲染真实 DOM。
+	const fakePrimitives = new Proxy({}, {
+		get: (_target, name) => (props) => ({ args: [String(name), props] }),
+	});
 	globalThis.window = { __ModuleLoader__: { load: (entry) => {
 		assert.equal(entry.id, "dsh-web-search");
 		moduleExports = entry.factory((name) => {
-			assert.equal(name, "react");
-			return fakeReact;
+			if (name === "react") return fakeReact;
+			if (name === "@deepseek-ai/dsh-client-ui-primitives") return fakePrimitives;
+			throw new Error("unexpected module: " + name);
 		});
 	} } };
 	try {
-		// 直接求值 bundle：它只注册 factory，不执行任何 UI 副作用。
 		new Function(source)();
 		assert.equal(typeof moduleExports.apply, "function");
 		assert.deepEqual(moduleExports.inject, ["remote", "slots", "locale", "configForms"]);
@@ -52,7 +56,7 @@ test("bundle 注册 plugins.bundle.config，注入凭据域与配置表单", asy
 			configForms: { get: (id) => ({
 				getSnapshot: () => ({ value: { allowBillable: true } }),
 				set: (key, value) => { calls.configSet.push([id, key, value]); return true; },
-			}) },
+				}) },
 		};
 		moduleExports.apply(ctx);
 
@@ -60,6 +64,11 @@ test("bundle 注册 plugins.bundle.config，注入凭据域与配置表单", asy
 		assert.equal(calls.locale[0][0], "dsh-web-search.settings");
 		assert.ok(calls.locale[0][1].zh.title.length > 0);
 		assert.ok(calls.locale[0][1].en.title.length > 0);
+		// 面板文案必须齐全，避免渲染出 undefined。
+		for (const key of ["keyLabel", "configured", "unset", "billingTitle", "billingHint", "save", "clear", "footnote"]) {
+			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
+			assert.equal(typeof calls.locale[0][1].en[key], "string", key);
+		}
 		assert.equal(calls.slots.length, 1);
 		assert.equal(calls.slots[0][0], "plugins.bundle.config");
 		calls.slots[0][1]();

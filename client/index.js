@@ -1,9 +1,9 @@
 /**
  * DSH 客户端半侧：在「插件 → dsh-web-search → 配置」里管理 Exa API Key 与计费开关。
  *
- * 密钥经 DSH 凭据域写入（ctx.remote.credentials.set），宿主侧插件用
- * ctx.credentials.resolve("EXA_API_KEY") 读取；开关写入该插件条目的
- * allowBillable 配置。客户端从不保存明文密钥。
+ * 视觉沿用 DSH 官方插件页的构件（SettingsSecretField / Switch / Button / Tag），
+ * 不自定义输入框与开关，保证与设置页一致的观感与交互。
+ * 密钥经 DSH 凭据域读写，客户端从不本地保存明文。
  */
 window.__ModuleLoader__.load({
 	id: "dsh-web-search",
@@ -11,52 +11,84 @@ window.__ModuleLoader__.load({
 		var module = { exports: {} };
 		var exports = module.exports;
 		const React = require("react");
+		const primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+		const h = React.createElement;
 		const NS = "dsh-web-search.settings";
 		const REF = "EXA_API_KEY";
 		const ENTRY = "web-search";
+		const PANEL_STYLE_ID = "dsh-web-search-panel-style";
 
 		const zh = {
-			title: "网页搜索（Exa）",
-			description: "配置 Exa API Key 后，插件会在启用计费通道时使用 Exa lite 档位（$4/1k 请求）。密钥写入 DSH 凭据库，不会出现在配置文件或日志里。",
-			label: "Exa API Key",
-			placeholder: "粘贴 Exa API Key（exa_…）",
-			save: "保存",
-			clear: "清除",
+			title: "Exa 搜索",
+			description: "配置 API Key 后，启用计费通道时使用 Exa lite 档位（$4/1k 请求）。密钥写入 DSH 凭据库，不进入配置文件或日志。",
+			keyLabel: "Exa API Key",
+			keyHint: "在 dashboard.exa.ai 创建；可用环境变量 EXA_API_KEY 覆盖，环境变量优先。",
 			configured: "已配置",
-			missing: "未配置",
-			loading: "读取中…",
+			unset: "未配置",
 			readonly: "凭据库不可写",
-			loadFailed: "读取凭据状态失败",
-			saveFailed: "保存失败，请检查密钥格式",
+			billingTitle: "启用计费通道",
+			billingHint: "关闭时只使用匿名通道；打开后，匿名通道全部失败才会使用上面的密钥。保存后立即生效。",
+			save: "保存密钥",
+			clear: "清除密钥",
+			saving: "保存中…",
 			saved: "已保存",
 			cleared: "已清除",
-			empty: "密钥不能为空",
-			billing: "启用计费通道（allowBillable）",
-			billingHint: "关闭时只使用匿名通道；打开后，匿名通道全部失败才会用上面的密钥。",
-			billingFailed: "保存计费开关失败",
-			hint: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索），额度记账在插件内核里完成，用尽会自动跳过密钥通道。",
+			empty: "请先填入 API Key",
+			saveFailed: "保存失败，请检查密钥格式或凭据库状态",
+			clearFailed: "清除失败，请稍后重试",
+			billingFailed: "计费开关保存失败，请重试",
+			loadFailed: "读取凭据状态失败，可尝试重新打开本页",
+			footnote: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索）。额度记账在内核完成，用尽后自动跳过密钥通道，其余匿名通道不受影响。",
+			tier: "lite · $4/1k",
 		};
 		const en = {
-			title: "Web search (Exa)",
-			description: "With an Exa API key and billing enabled, the plugin uses Exa's lite tier ($4 per 1k requests). The key goes to the DSH credential store, never to config files or logs.",
-			label: "Exa API key",
-			placeholder: "Paste an Exa API key (exa_…)",
-			save: "Save",
-			clear: "Clear",
+			title: "Exa search",
+			description: "With an API key, billing-enabled requests use Exa's lite tier ($4 per 1k). The key goes to the DSH credential store, never to config files or logs.",
+			keyLabel: "Exa API key",
+			keyHint: "Create one at dashboard.exa.ai; the EXA_API_KEY environment variable still takes precedence.",
 			configured: "Configured",
-			missing: "Not configured",
-			loading: "Loading…",
+			unset: "Not configured",
 			readonly: "Credential store is read-only",
-			loadFailed: "Could not read credential status",
-			saveFailed: "Save failed; check the key format",
+			billingTitle: "Allow billable channels",
+			billingHint: "When off, only anonymous channels run; when on, the key above is used after anonymous channels fail. Takes effect immediately.",
+			save: "Save key",
+			clear: "Clear key",
+			saving: "Saving…",
 			saved: "Saved",
 			cleared: "Cleared",
-			empty: "The key cannot be empty",
-			billing: "Allow billable channels (allowBillable)",
-			billingHint: "When off, only anonymous channels run; when on, the key above is used after anonymous channels fail.",
-			billingFailed: "Could not save the billing switch",
-			hint: "Exa Starter grants $10 per month (about 2,500 lite searches). The budget is tracked in the plugin and skipped automatically when exhausted.",
+			empty: "Enter an API key first",
+			saveFailed: "Save failed; check the key format or the credential store",
+			clearFailed: "Clear failed; try again",
+			billingFailed: "Could not save the billing switch; try again",
+			loadFailed: "Could not read the credential status; reopen this page",
+			footnote: "Exa Starter grants $10 per month (about 2,500 lite searches). The budget is tracked in the kernel and skipped once exhausted; other channels are unaffected.",
+			tier: "lite · $4/1k",
 		};
+
+		/** 面板的自有布局样式：只负责间距与文字层级，构件本身由 primitives 提供。 */
+		const CSS = `
+.ws-exa-panel { display: flex; flex-direction: column; gap: 16px; }
+.ws-exa-head { display: flex; align-items: center; gap: 8px; }
+.ws-exa-title { font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.ws-exa-desc { margin: 0; font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }
+.ws-exa-toggle { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--dsw-alias-border-l2); }
+.ws-exa-toggle-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ws-exa-toggle-title { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.ws-exa-toggle-hint { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-tertiary); }
+.ws-exa-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ws-exa-status { font-size: 12px; line-height: 1.5; }
+.ws-exa-status[data-tone="ok"] { color: var(--dsw-alias-label-secondary); }
+.ws-exa-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-error)); }
+.ws-exa-status[data-tone="muted"] { color: var(--dsw-alias-label-tertiary); }
+.ws-exa-footnote { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-tertiary); }
+`;
+		function ensureStyles() {
+			if (typeof document === "undefined" || document.getElementById(PANEL_STYLE_ID) !== null) return;
+			const style = document.createElement("style");
+			style.id = PANEL_STYLE_ID;
+			style.textContent = CSS;
+			document.head.appendChild(style);
+		}
 
 		/** 兼容 describe 的两种返回形态：单条视图或按 ref 的映射。 */
 		function viewOf(response) {
@@ -67,91 +99,117 @@ window.__ModuleLoader__.load({
 			return nested && typeof nested === "object" ? nested : value;
 		}
 
+		/** 凭据，发送走行内按钮，状态与错误都收敛在一行里。 */
 		function ExaKeyPanel(props) {
 			const t = props.t;
-			const [state, setState] = React.useState({ phase: "loading", configured: false, writable: true, value: "", message: null, tone: "muted", allowBillable: false });
+			ensureStyles();
+			const [state, setState] = React.useState({
+				phase: "loading",
+				configured: false,
+				writable: true,
+				draft: "",
+				allowBillable: false,
+				status: null,
+				tone: "muted",
+			});
+			const patch = (next) => setState((current) => ({ ...current, ...next }));
 
 			const refresh = React.useCallback(async () => {
 				let response;
-				try { response = await props.describe(); }
-				catch { response = undefined; }
+				try { response = await props.describe(); } catch { response = undefined; }
 				const view = viewOf(response);
 				if (view === undefined) {
-					setState((current) => ({ ...current, phase: "ready", message: t("loadFailed"), tone: "error" }));
+					patch({ phase: "ready", status: t("loadFailed"), tone: "error" });
 					return;
 				}
 				let allowBillable = false;
 				try { allowBillable = props.allowBillable() === true; } catch { allowBillable = false; }
-				setState((current) => ({ ...current, phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable }));
+				patch({ phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable });
 			}, [props.describe, props.allowBillable, t]);
 
 			React.useEffect(() => { void refresh(); }, [refresh]);
 
+			const busy = state.phase === "saving";
+			const locked = state.writable === false;
+			const canSave = !busy && !locked && state.draft.trim().length > 0;
+
 			const onSave = async () => {
-				const value = state.value.trim();
-				if (value.length === 0) { setState((current) => ({ ...current, message: t("empty"), tone: "error" })); return; }
-				setState((current) => ({ ...current, phase: "saving", message: null }));
+				const value = state.draft.trim();
+				if (value.length === 0) { patch({ status: t("empty"), tone: "error" }); return; }
+				patch({ phase: "saving", status: t("saving"), tone: "muted" });
 				try {
 					await props.set(value);
-					setState((current) => ({ ...current, phase: "ready", value: "", message: t("saved"), tone: "ok" }));
+					patch({ phase: "ready", draft: "", status: t("saved"), tone: "ok" });
 					await refresh();
 				} catch {
-					setState((current) => ({ ...current, phase: "ready", message: t("saveFailed"), tone: "error" }));
+					patch({ phase: "ready", status: t("saveFailed"), tone: "error" });
 				}
 			};
-
 			const onClear = async () => {
-				setState((current) => ({ ...current, phase: "saving", message: null }));
+				patch({ phase: "saving", status: t("saving"), tone: "muted" });
 				try {
 					await props.unset();
-					setState((current) => ({ ...current, phase: "ready", value: "", message: t("cleared"), tone: "ok" }));
+					patch({ phase: "ready", draft: "", status: t("cleared"), tone: "ok" });
 					await refresh();
 				} catch {
-					setState((current) => ({ ...current, phase: "ready", message: t("saveFailed"), tone: "error" }));
+					patch({ phase: "ready", status: t("clearFailed"), tone: "error" });
 				}
 			};
-
-			const onToggleBilling = async (event) => {
-				const next = event.target.checked;
-				setState((current) => ({ ...current, allowBillable: next, message: null }));
+			const onToggleBilling = async (next) => {
+				// 开关立即落盘：与官方设置页的开关一致，不额外要求点保存。
+				patch({ allowBillable: next, status: null, tone: "muted" });
 				try {
 					const saved = await props.setAllowBillable(next);
 					if (saved === false) throw new Error("not saved");
 				} catch {
-					setState((current) => ({ ...current, allowBillable: !next, message: t("billingFailed"), tone: "error" }));
+					patch({ allowBillable: !next, status: t("billingFailed"), tone: "error" });
 				}
 			};
 
-			const busy = state.phase === "saving";
-			const disabled = busy || state.writable === false;
-			const status = state.phase === "loading" ? t("loading") : state.configured ? t("configured") : t("missing");
-			const note = state.writable === false ? t("readonly") : state.message;
+			const stateLabel = state.phase === "loading" ? t("configured") : state.configured ? t("configured") : t("unset");
 
-			return React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "10px", padding: "4px 0" } },
-				React.createElement("h3", { style: { margin: 0, fontSize: "14px", fontWeight: 600 } }, t("title")),
-				React.createElement("p", { style: { margin: 0, opacity: 0.75, lineHeight: 1.5 } }, t("description")),
-				React.createElement("label", { style: { display: "flex", flexDirection: "column", gap: "6px", fontSize: "13px" } },
-					React.createElement("span", null, t("label"), " ", React.createElement("span", { style: { opacity: 0.6 } }, "· " + status)),
-					React.createElement("input", {
-						type: "password",
-						value: state.value,
-						placeholder: t("placeholder"),
-						disabled,
-						onChange: (event) => setState((current) => ({ ...current, value: event.target.value })),
-						style: { padding: "7px 9px", borderRadius: "6px", border: "1px solid rgba(127,127,127,0.4)", background: "transparent", color: "inherit", font: "inherit" },
+			return h("div", { className: "ws-exa-panel" },
+				h("div", { className: "ws-exa-head" },
+					h("span", { className: "ws-exa-title" }, t("title")),
+					h(primitives.Tag, { tone: "outline" }, t("tier")),
+				),
+				h("p", { className: "ws-exa-desc" }, t("description")),
+				h(primitives.SettingsSecretField, {
+					id: "dsh-web-search-exa-key",
+					label: t("keyLabel"),
+					hint: locked ? t("readonly") : t("keyHint"),
+					text: state.draft,
+					disabled: busy || locked,
+					configured: state.configured,
+					stateLabel,
+					onEdit: (text) => patch({ draft: text, status: null, tone: "muted" }),
+				}),
+				h("div", { className: "ws-exa-toggle" },
+					h("div", { className: "ws-exa-toggle-text" },
+						h("span", { className: "ws-exa-toggle-title" }, t("billingTitle")),
+						h("p", { className: "ws-exa-toggle-hint" }, t("billingHint")),
+					),
+					h(primitives.Switch, {
+						checked: state.allowBillable,
+						disabled: busy,
+						label: t("billingTitle"),
+						onChange: onToggleBilling,
 					}),
 				),
-				React.createElement("div", { style: { display: "flex", gap: "8px" } },
-					React.createElement("button", { type: "button", disabled: disabled, onClick: onSave, style: { padding: "6px 14px", borderRadius: "6px", cursor: disabled ? "default" : "pointer" } }, t("save")),
-					React.createElement("button", { type: "button", disabled: disabled || !state.configured, onClick: onClear, style: { padding: "6px 14px", borderRadius: "6px", cursor: disabled || !state.configured ? "default" : "pointer" } }, t("clear")),
+				h("div", { className: "ws-exa-actions" },
+					h(primitives.Button, { disabled: !canSave, onClick: onSave }, busy ? t("saving") : t("save")),
+					h(primitives.Button, {
+						variant: "outline",
+						disabled: busy || locked || !state.configured,
+						onClick: onClear,
+					}, t("clear")),
+					state.status === null ? null : h("span", {
+						className: "ws-exa-status",
+						"data-tone": state.tone,
+						role: state.tone === "error" ? "alert" : "status",
+					}, state.status),
 				),
-				React.createElement("label", { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "13px" } },
-					React.createElement("input", { type: "checkbox", checked: state.allowBillable, disabled: busy, onChange: onToggleBilling }),
-					React.createElement("span", null, t("billing")),
-				),
-				React.createElement("p", { style: { margin: 0, fontSize: "12px", opacity: 0.65, lineHeight: 1.5 } }, t("billingHint")),
-				note === null ? null : React.createElement("p", { style: { margin: 0, fontSize: "12px", color: state.tone === "error" ? "#d9534f" : "inherit", opacity: state.tone === "muted" ? 0.65 : 0.9 } }, note),
-				React.createElement("p", { style: { margin: 0, fontSize: "12px", opacity: 0.65, lineHeight: 1.5 } }, t("hint")),
+				h("p", { className: "ws-exa-footnote" }, t("footnote")),
 			);
 		}
 
