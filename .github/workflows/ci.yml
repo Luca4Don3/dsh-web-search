@@ -14,8 +14,9 @@ jobs:
     # 整套验证正常在 6 分钟内完成；超过上限直接失败，避免缺陷导致排队任务长期挂起。
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # v7 起这些 action 自身运行在 Node.js 24；v4 会被强制升级并产生弃用注释。
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
