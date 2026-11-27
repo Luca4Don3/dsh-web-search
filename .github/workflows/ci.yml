@@ -1,4 +1,4 @@
-name: 离线验证
+name: CI
 
 on:
   push:

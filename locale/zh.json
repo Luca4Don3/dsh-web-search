@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "多源网页搜索",
+    "description": "同时兼容 DSH 与 Pi 的网页搜索/抓取插件：匿名优先、Exa lite 计费通道与月度额度、自建 SearXNG 兜底。",
+    "detail": "README.md"
+  }
+}

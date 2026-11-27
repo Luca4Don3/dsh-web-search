@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-search",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "同时兼容 DSH 与 Pi 的网页搜索/抓取插件：匿名优先、费用授权、额度预检与有界取消",
   "type": "module",
   "main": "./lib/index.js",
@@ -29,6 +29,7 @@
     "./client": {
       "default": "./client/index.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -39,7 +40,9 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "NOTICE.md"
+    "NOTICE.md",
+    "assets",
+    "locale"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
@@ -66,6 +69,7 @@
     "web-fetch"
   ],
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
       "patch": "cordis.patch.yml"
     },
@@ -118,5 +122,14 @@
     "jiti": "2.6.1",
     "typescript": "^5.9.3",
     "yaml": "^2.8.2"
+  },
+  "icon": "./assets/icon.svg",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Luca4Don3/dsh-web-search.git"
+  },
+  "homepage": "https://github.com/Luca4Don3/dsh-web-search#readme",
+  "bugs": {
+    "url": "https://github.com/Luca4Don3/dsh-web-search/issues"
   }
 }

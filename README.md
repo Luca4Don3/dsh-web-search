@@ -1,6 +1,9 @@
 # dsh-web-search
 
-[![离线验证](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml)
+
+[![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![DSH 插件](https://img.shields.io/badge/DSH-%E6%8F%92%E4%BB%B6-blue.svg)](#安装)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -243,6 +246,6 @@ npm run test:hosts -- /absolute/path/to/rc5/node_modules /absolute/path/to/alpha
 
 `npm run smoke` 是手动匿名网络检查，不进入持续集成，不使用密钥或计费通道。
 
-## License
+## 许可证
 
-MIT
+本项目采用 [MIT 许可证](LICENSE)。中文译文见[版权说明](NOTICE.md#mit-许可证中文译文)。
