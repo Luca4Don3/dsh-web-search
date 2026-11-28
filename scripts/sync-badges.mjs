@@ -20,7 +20,8 @@ const pageBadgeList = [
   "[" + "![node](" + node + ")](https://github.com/" + repo + "/blob/main/package.json)",
   "[" + "![topic](" + topic + ")](https://github.com/topics/dsh-plugin)",
 ];
-const pageBadges = pageBadgeList.join("\n\n");
+// 同一行用空格分隔：markdown 里换行会变成各自独立的段落，行距会被拉得很大。
+const pageBadges = pageBadgeList.join(" ");
 
 for (const file of ["/locale/detail.zh.md", "/locale/detail.en.md"]) {
   const path = dir + file;
@@ -38,7 +39,7 @@ const readmeLines = readFileSync(readme, "utf8").split("\n");
 const readmeStart = readmeLines.findIndex((line) => line.startsWith("[!["));
 let readmeEnd = readmeStart;
 while (readmeEnd < readmeLines.length && (readmeLines[readmeEnd].startsWith("[![") || readmeLines[readmeEnd] === "")) readmeEnd += 1;
-const readmeBadges = ["[" + "![CI](" + ci + ")](" + "https://github.com/" + repo + "/actions/workflows/ci.yml" + ")", ...pageBadgeList].join("\n\n");
+const readmeBadges = ["[" + "![CI](" + ci + ")](" + "https://github.com/" + repo + "/actions/workflows/ci.yml" + ")", ...pageBadgeList].join(" ");
 readmeLines.splice(readmeStart, readmeEnd - readmeStart, readmeBadges, "");
 writeFileSync(readme, readmeLines.join("\n"));
 console.log(JSON.stringify({ version: pkg.version, badges: 5 }));
