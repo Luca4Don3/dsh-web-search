@@ -126,7 +126,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.6.3";
+const USER_AGENT = "dsh-web-search/0.6.4";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -242,7 +242,7 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 		cacheTtlMs: int(options.cacheTtlMs, 0, 0, 3_600_000, "cacheTtlMs"),
 		exaMonthlyBudgetUsd: options.exaMonthlyBudgetUsd ?? DEFAULT_EXA_MONTHLY_USD,
 		exaDailyBudgetUsd: options.exaDailyBudgetUsd ?? DEFAULT_EXA_DAILY_USD,
-		billableRequiresBudget: options.billableRequiresBudget ?? true,
+		billableRequiresBudget: options.billableRequiresBudget ?? false,
 	};
 }
 
@@ -493,17 +493,30 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		const searxngReady = typeof settings.searxngBaseUrl === "string" && settings.searxngBaseUrl.trim().length > 0;
 		if (provider === "searxng" && !searxngReady) throw new SearchError("INVALID_CONFIG", "searxng 未配置实例地址");
 		const available = (backend: ProviderId): boolean => backend !== "searxng" || searxngReady;
+		/**
+		 * 该计费后端此刻是否有额度。
+		 *
+		 * 只有 Exa 有本地账本；其余后端的额度由各家自己掌握，配置了密钥即视为可用。
+		 * 额度恢复（跨天、跨月）后这里自然重新为真，不需要重启。
+		 */
+		const hasBalance = (backend: ProviderId): boolean => {
+			if (backend !== "exa" || exaBudget === undefined) return true;
+			const snapshot = exaBudget.snapshot();
+			return snapshot.remainingUsd > 0 && snapshot.remainingTodayUsd > 0;
+		};
 		const anonymous = (provider === "auto"
 			? [...ANONYMOUS_PROVIDER_ORDER]
 			: getProviderMetadata(provider).supportedTiers.includes("anonymous") ? [provider] : []
 		).filter(available);
-		// 余额为 0 时整条计费链断开：只跳过 Exa 会让其他付费后端静默接手。
+		// 计费候选先按整体授权筛选，再逐后端按自己的余额筛选：
+		// 没额度的后端完全不进入候选（不发请求、不占一次尝试）；
+		// 有余额的后端留在候选里，等匿名通道冷却或失败时接管。
 		const billableEnabled = allowBillable && !(budgetExhausted && settings.billableRequiresBudget);
-		const billable: ProviderId[] = billableEnabled
+		const billable: ProviderId[] = (billableEnabled
 			? provider === "auto"
 				? [...BILLABLE_PROVIDER_ORDER]
 				: getProviderMetadata(provider).supportedTiers.includes("billable") ? [provider] : []
-			: [];
+			: []).filter(hasBalance);
 		if (!allowBillable && provider !== "auto" && anonymous.length === 0) {
 			throw new SearchError("INVALID_CONFIG", `${provider} 已被禁用：需要显式授权可能计费的通道`);
 		}
