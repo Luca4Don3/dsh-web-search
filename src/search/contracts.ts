@@ -91,6 +91,26 @@ export interface SearchDependencies {
   /** 是否把底层异常文本（脱敏后）带进失败诊断；默认不带。 */
   readonly includeErrorDetail?: boolean;
   readonly clock?: () => number;
+  /**
+   * 通道计时回调：每次尝试的开始与结束各触发一次。
+   *
+   * 宿主用它把「哪个通道、什么时刻、花了多久、结果如何」写进自己的诊断日志；
+   * 不设置时内核不做任何额外工作。
+   */
+  readonly onTiming?: (event: SearchTimingEvent) => void;
+}
+
+/** 一次通道尝试的计时快照；不含查询、密钥或响应内容。 */
+export interface SearchTimingEvent {
+  readonly backend: string;
+  readonly channel: "free" | "key";
+  readonly phase: "start" | "ok" | "error";
+  /** 相对本次搜索开始的毫秒数。 */
+  readonly atMs: number;
+  /** 该次尝试已用毫秒数；start 阶段为 0。 */
+  readonly elapsedMs: number;
+  /** 失败时的分类（成功与 start 阶段不填）。 */
+  readonly kind?: string;
 }
 
 export interface SearchEngine {

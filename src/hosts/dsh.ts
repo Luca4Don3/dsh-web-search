@@ -20,7 +20,7 @@ import {
 } from "@deepseek-ai/dsh-web";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import type { AnnotatedSearchResult, DetailedSearchEngine } from "../search/engine.js";
+import type { AnnotatedSearchResult, DetailedSearchEngine, SearchTimingEvent } from "../search/engine.js";
 import { createSearchEngine, clampResults, renderOutcome, type SearchOutcomeResult } from "../search/engine.js";
 import { getProviderMetadata } from "../search/registry.js";
 import type { ProviderId } from "../search/contracts.js";
@@ -68,6 +68,8 @@ export const Config: z<any, any> = z.object({
 	exaDailyBudgetUsd: z.number().min(0).max(10_000).default(1),
 	/** 账本余额为 0 时是否连其他计费后端一并停用（默认关闭：按各自额度过滤）。 */
 	billableRequiresBudget: z.boolean().default(false),
+	/** 把每次通道尝试的耗时写进宿主日志，用于排查「为什么这次搜索这么慢」。 */
+	debugTiming: z.boolean().default(false),
 	/** 匿名阶段的最大在途请求数（含对冲副本）；1 为严格串行。 */
 	anonymousConcurrency: z.number().step(1).min(1).max(16).default(3),
 	/** 是否启用对冲式并发：慢通道到点才复制一条，先返回者胜出。 */
@@ -87,6 +89,7 @@ export interface DshConfig {
   allowBillable?: VolatileFlag;
   exaDailyBudgetUsd?: number;
   billableRequiresBudget?: boolean;
+  debugTiming?: boolean;
   anonymousConcurrency?: number;
   anonymousHedge?: boolean;
   anonymousHedgeDelayMs?: number;
@@ -117,6 +120,26 @@ interface CredentialSeam {
  * 插件页写入的 Exa key 落在 DSH 凭据库里，这里读出来交给搜索内核；
  * 任何读取失败都降级为 undefined，匿名通道与显式诊断不被凭据库问题阻断。
  */
+/**
+ * 把一次通道尝试写成一行宿主日志。
+ *
+ * 目的是回答「为什么这次搜索这么慢」：哪条通道、什么时候起跑、跑了多久、结果如何。
+ * 日志里不含查询、密钥或响应内容。
+ *
+ * @param ctx - 宿主上下文，用于取 logger。
+ * @param event - 内核给出的计时快照。
+ */
+function logTiming(ctx: { readonly logger?: { info?: (message: string) => void } | undefined }, event: SearchTimingEvent): void {
+	const at = `+${String(event.atMs).padStart(6)}ms`;
+	const elapsed = `${String(event.elapsedMs).padStart(6)}ms`;
+	const state = event.phase === "ok" ? "ok" : event.phase === "error" ? `error:${event.kind ?? "unknown"}` : "start";
+	try {
+		ctx.logger?.info?.(`[dsh-web-search] ${at} ${event.backend}/${event.channel} ${state} elapsed=${elapsed}`);
+	} catch {
+		// 诊断失败不影响搜索。
+	}
+}
+
 /**
  * 取凭据服务，兼容「未在 inject 里声明」的读取限制。
  *
@@ -428,6 +451,8 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					...(dependencies.env === undefined ? {} : { env: dependencies.env }),
 					resolveKey: resolveKey as never,
 					allowBillableLive,
+					// 关闭时回调根本不注册，内核侧也就没有额外开销。
+					...(readFlag(config.debugTiming as never) ? { onTiming: (event) => logTiming(ctx, event) } : {}),
 					...(dependencies.clock === undefined ? {} : { clock: dependencies.clock }),
 				});
 			} catch {

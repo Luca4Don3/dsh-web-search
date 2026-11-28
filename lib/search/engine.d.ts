@@ -1,5 +1,6 @@
 import { BackendError, type SearchErrorKind } from "./core.js";
 import type { ProviderId, SearchDependencies, SearchEngine, SearchOptions, SearchRequest, SearchResult, SearchSource } from "./contracts.js";
+export type { SearchTimingEvent } from "./contracts.js";
 import { createQuotaManager } from "../quota/core.js";
 /** 一次尝试：某个后端的某个通道。 */
 export interface RouteStep {

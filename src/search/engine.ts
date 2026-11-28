@@ -30,7 +30,9 @@ import type {
 	SearchRequest,
 	SearchResult,
 	SearchSource,
+	SearchTimingEvent,
 } from "./contracts.js";
+export type { SearchTimingEvent } from "./contracts.js";
 import { buildTinyFishHeaders, buildTinyFishPayload, parseTinyFishResults, TINYFISH_MCP_URL } from "./providers/tinyfish.js";
 import { apiHttpKind, buildApiRequest, isApiBackend, parseApiResponse } from "./search-api.js";
 import { ANONYMOUS_PROVIDER_ORDER, BILLABLE_PROVIDER_ORDER, getProviderMetadata, isProviderId, PROVIDERS } from "./registry.js";
@@ -126,7 +128,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.6.9";
+const USER_AGENT = "dsh-web-search/0.7.0";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -387,6 +389,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	 * 有机器的真实分布，就不必给对冲延迟拍一个魔法数：样本足够时用 p95，
 	 * 样本不足时退回一个保守默认值。样本只留在内存，重启后重新积累。
 	 */
+	/** 当前这次搜索的计时原点，供通道诊断日志计算相对偏移。 */
+	let runStartedAt = 0;
 	const latencySamples = new Map<string, number[]>();
 	const HEDGE_MIN_SAMPLES = 5;
 	const HEDGE_DEFAULT_MS = 800;
@@ -566,7 +570,19 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		const { backend, channel } = step;
 		const credential = channel === "key" ? step.apiKey : undefined;
 		const quotaChannel: QuotaChannel = channel === "free" ? "anonymous" : "key";
+		// 计时只做诊断：没有回调时这里全部是空操作。
+		const startedAt = nowMs();
+		const emit = (phase: "start" | "ok" | "error", kind?: string): void => {
+			if (deps.onTiming === undefined) return;
+			try {
+				deps.onTiming({ backend, channel, phase, atMs: startedAt - runStartedAt, elapsedMs: nowMs() - startedAt, ...(kind === undefined ? {} : { kind }) });
+			} catch {
+				// 诊断失败绝不能影响搜索本身。
+			}
+		};
+		emit("start");
 		let attempts = 0;
+		try {
 		for (let round = 0; ; round++) {
 			checkAborted(signal);
 			if (budget.exhausted) throw new BudgetExhaustedError();
@@ -574,6 +590,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			if (cooldown !== undefined) throw new BackendError(`通道正在冷却，剩余约 ${Math.ceil(cooldown.remainingMs / 1000)} 秒；本次未发送网络请求`, "quota_preflight");
 			try {
 				const result = await dispatchOnce(step, request, budget, signal, controller, () => { attempts++; }, secrets);
+				emit("ok");
 				return { ...result, attempts };
 			} catch (error) {
 				if (isAborted(signal)) throw abortError();
@@ -591,6 +608,10 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				const wait = Math.min(RETRY_MAX_WAIT_MS, Math.max(RETRY_BASE_MS * 2 ** round, error.retryAfterMs ?? 0));
 				await sleep(wait, signal, budget.deadlineMs);
 			}
+		}
+		} catch (error) {
+			emit("error", error instanceof BackendError ? error.kind : "unknown");
+			throw error;
 		}
 	}
 
@@ -771,6 +792,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 
 	async function runSearch(request: SearchRequest, signal?: AbortSignal, spill?: SpillWriter, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & { spillPath?: string; spillComplete?: boolean; spillFailed?: boolean }> {
 		if (disposed) throw new SearchError("DISPOSED");
+		// 本次搜索的计时原点：所有通道日志都是相对它的偏移。
+		runStartedAt = nowMs();
 		if (!request || typeof request !== "object" || typeof request.query !== "string") throw new SearchError("INVALID_REQUEST");
 		const query = request.query.trim();
 		if (query.length === 0 || query.length > MAX_QUERY_CHARS) throw new SearchError("INVALID_REQUEST");
