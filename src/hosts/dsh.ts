@@ -64,6 +64,8 @@ export const Config: z<any, any> = z.object({
 	cacheTtlMs: z.number().step(1).min(0).max(3_600_000).default(0),
 	/** Exa 月度赠金额度（美元），0 表示不设上限。 */
 	exaMonthlyBudgetUsd: z.number().min(0).max(10_000).default(10),
+	/** Exa 每日计费上限（美元），0 表示不设上限；防止一次长冷却吃光整月赠金。 */
+	exaDailyBudgetUsd: z.number().min(0).max(10_000).default(1),
 	/** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
 	searxngUrl: z.string(),
 	/** 抓取侧的整次预算，与搜索预算相互独立。 */
@@ -75,6 +77,7 @@ export const Config: z<any, any> = z.object({
 
 export interface DshConfig {
   allowBillable?: VolatileFlag;
+  exaDailyBudgetUsd?: number;
   timeoutMs?: number;
   totalTimeoutMs?: number;
   maxResponseBytes?: number;
@@ -378,6 +381,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					...(config.cooldownOverrideMs === undefined ? {} : { cooldownOverrideMs: config.cooldownOverrideMs }),
 					...(config.cacheTtlMs === undefined ? {} : { cacheTtlMs: config.cacheTtlMs }),
 					...(config.exaMonthlyBudgetUsd === undefined ? {} : { exaMonthlyBudgetUsd: config.exaMonthlyBudgetUsd }),
+	...(config.exaDailyBudgetUsd === undefined ? {} : { exaDailyBudgetUsd: config.exaDailyBudgetUsd }),
 					...(config.searxngUrl === undefined || config.searxngUrl.trim().length === 0 ? {} : { searxngBaseUrl: config.searxngUrl }),
 					stateDirectory,
 				}, {
@@ -436,23 +440,56 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			// 宿主提供 webServer 时挂一个只读路由；Electron 用 file:// 加载页面，
 			// 没有该服务，此时面板会自动隐藏这一行。
 			ctx.effect(() => {
+				type ResponseLike = { statusCode?: number; setHeader?: (name: string, value: string) => void; end?: (body: string) => void };
+				type RouteLike =
+					| { kind: "exact"; path: string; resource: () => Response | Promise<Response> }
+					| { kind: "exact"; path: string; handler: (request: { method?: string }, response: ResponseLike) => void };
 				const server = (ctx as { get?: (name: string) => unknown }).get?.("webServer") as {
-					register?: (route: { kind: "exact"; path: string; resource: () => Response | Promise<Response> }) => () => void;
+					register?: (route: RouteLike) => () => void;
 				} | undefined;
 				if (server === undefined || typeof server.register !== "function") return () => {};
 				const engineLike = engine as Partial<DetailedSearchEngine>;
-				const dispose = server.register({
+				const json = (value: unknown, status = 200): Response => new Response(JSON.stringify(value), {
+					status,
+					headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+				});
+				const disposeBudget = server.register({
 					kind: "exact",
 					path: "/web-search/exa-budget",
-					resource: () => new Response(JSON.stringify(engineLike.exaBudgetInfo?.() ?? null), {
-						headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-					}),
+					resource: () => json(engineLike.exaBudgetInfo?.() ?? null),
+				});
+				// 清除冷却必须允许 POST：resource 只接 GET/HEAD，这里用 handler。
+				const disposeClear = server.register({
+					kind: "exact",
+					path: "/web-search/clear-cooldown",
+					handler: (request: { method?: string }, response: { statusCode?: number; setHeader?: (name: string, value: string) => void; end?: (body: string) => void }) => {
+						if (request.method !== "POST") {
+							response.statusCode = 405;
+							response.setHeader?.("allow", "POST");
+							response.end?.("");
+							return;
+						}
+						response.setHeader?.("content-type", "application/json; charset=utf-8");
+						response.setHeader?.("cache-control", "no-store");
+						// 只在宿主提供清冷却能力时调用；能力缺失按 0 条处理，不报错。
+						const clear = (engine as Partial<DetailedSearchEngine>).clearCooldowns;
+						if (typeof clear !== "function") {
+							response.end?.(JSON.stringify({ cleared: 0 }));
+							return;
+						}
+						void clear.call(engine).then(
+							(cleared) => response.end?.(JSON.stringify({ cleared })),
+							() => { response.statusCode = 500; response.end?.(JSON.stringify({ cleared: 0 })); },
+						);
+					},
 				});
 				return () => {
-					try {
-						dispose?.();
-					} catch {
-						// 路由已被宿主回收时不重复报错。
+					for (const dispose of [disposeBudget, disposeClear]) {
+						try {
+							dispose?.();
+						} catch {
+							// 路由已被宿主回收时不重复报错。
+						}
 					}
 				};
 			}, "web-search.budget-route");

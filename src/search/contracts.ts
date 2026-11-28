@@ -47,6 +47,8 @@ export interface SearchOptions {
   readonly cacheTtlMs?: number;
   /** Exa 月度赠金额度（美元）；达到上限后跳过 Exa 密钥通道，0 表示不限。 */
   readonly exaMonthlyBudgetUsd?: number;
+  /** Exa 每日计费上限（美元）；防止一次长冷却把整月赠金在一天内用光，0 表示不限。 */
+  readonly exaDailyBudgetUsd?: number;
   /** 自建 SearXNG 的根地址；未配置时该提供方不参与路由。 */
   readonly searxngBaseUrl?: string;
 }

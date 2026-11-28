@@ -15,6 +15,8 @@ export const EXA_LITE_USD_PER_REQUEST = 0.004;
 export const EXA_EXTRA_RESULT_USD = 0.001;
 /** Starter 计划的月度赠金。 */
 export const DEFAULT_EXA_MONTHLY_USD = 10;
+/** 每日计费上限：月度赠金是一次性的，长冷却会把它在短时间内吃光。 */
+export const DEFAULT_EXA_DAILY_USD = 1;
 /** 账本上限：金额按分精度累计，避免浮点误差无限增长。 */
 const MAX_USD = 10_000;
 
@@ -24,6 +26,11 @@ export interface ExaBudgetSnapshot {
 	readonly calls: number;
 	readonly limitUsd: number;
 	readonly remainingUsd: number;
+	/** UTC 日期键，跨天时当日花费自动归零。 */
+	readonly day: string;
+	readonly dailyLimitUsd: number;
+	readonly spentTodayUsd: number;
+	readonly remainingTodayUsd: number;
 }
 
 export interface ExaBudget {
@@ -37,12 +44,20 @@ interface Stored {
 	month: string;
 	spentUsd: number;
 	calls: number;
+	day?: string;
+	spentTodayUsd?: number;
+	callsToday?: number;
 }
 
 /** 自然月键（UTC）：跨月时自动归零。 */
 export function monthKey(now: number): string {
 	const date = new Date(now);
 	return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** 自然日键（UTC）：跨天时当日花费自动归零。 */
+export function dayKey(now: number): string {
+	return new Date(now).toISOString().slice(0, 10);
 }
 
 /** 单次请求的估算花费；非安全整数输入按 1 条结果处理。 */
@@ -64,33 +79,57 @@ function clampUsd(value: unknown): number {
 export function createExaBudget(options: {
 	readonly stateDirectory: string;
 	readonly limitUsd?: number;
+	readonly dailyLimitUsd?: number;
 	readonly clock?: () => number;
 }): ExaBudget {
 	const clock = options.clock ?? Date.now;
 	const limitUsd = typeof options.limitUsd === "number" && Number.isFinite(options.limitUsd) && options.limitUsd >= 0
 		? Math.min(options.limitUsd, MAX_USD)
 		: DEFAULT_EXA_MONTHLY_USD;
+	const dailyLimitUsd = typeof options.dailyLimitUsd === "number" && Number.isFinite(options.dailyLimitUsd) && options.dailyLimitUsd >= 0
+		? Math.min(options.dailyLimitUsd, MAX_USD)
+		: DEFAULT_EXA_DAILY_USD;
 	const path = join(options.stateDirectory, "exa-budget.json");
-	let stored: Stored = { version: 1, month: monthKey(clock()), spentUsd: 0, calls: 0 };
+	let stored: Stored = { version: 1, month: monthKey(clock()), spentUsd: 0, calls: 0, day: dayKey(clock()), spentTodayUsd: 0, callsToday: 0 };
 	try {
 		// 构造阶段只读不写：未真正发起付费请求时不产生任何文件系统副作用。
 		const raw = JSON.parse(readFileSync(path, "utf8")) as Partial<Stored>;
 		if (raw.version === 1 && typeof raw.month === "string") {
-			stored = { version: 1, month: raw.month, spentUsd: clampUsd(raw.spentUsd), calls: typeof raw.calls === "number" && raw.calls >= 0 ? raw.calls : 0 };
+			stored = {
+				version: 1,
+				month: raw.month,
+				spentUsd: clampUsd(raw.spentUsd),
+				calls: typeof raw.calls === "number" && raw.calls >= 0 ? raw.calls : 0,
+				day: typeof raw.day === "string" ? raw.day : dayKey(clock()),
+				spentTodayUsd: clampUsd(raw.spentTodayUsd),
+				callsToday: typeof raw.callsToday === "number" && raw.callsToday >= 0 ? raw.callsToday : 0,
+			};
 		}
 	} catch {
 		// 首次运行、目录不可写或文件损坏：从当月零花费开始。
 	}
 
 	function current(): Stored {
-		const month = monthKey(clock());
-		if (stored.month !== month) stored = { version: 1, month, spentUsd: 0, calls: 0 };
+		const now = clock();
+		const month = monthKey(now);
+		const day = dayKey(now);
+		if (stored.month !== month) stored = { version: 1, month, spentUsd: 0, calls: 0, day, spentTodayUsd: 0, callsToday: 0 };
+		// 跨天只清当日计数，月度累计继续累加。
+		if (stored.day !== day) stored = { ...stored, day, spentTodayUsd: 0, callsToday: 0 };
 		return stored;
 	}
 
 	async function persist(): Promise<void> {
 		const value = current();
-		const payload = JSON.stringify({ version: 1, month: value.month, spentUsd: Number(value.spentUsd.toFixed(6)), calls: value.calls });
+		const payload = JSON.stringify({
+			version: 1,
+			month: value.month,
+			spentUsd: Number(value.spentUsd.toFixed(6)),
+			calls: value.calls,
+			day: value.day,
+			spentTodayUsd: Number((value.spentTodayUsd ?? 0).toFixed(6)),
+			callsToday: value.callsToday ?? 0,
+		});
 		const temporary = `${path}.${process.pid}.tmp`;
 		await mkdir(options.stateDirectory, { recursive: true, mode: 0o700 });
 		await writeFile(temporary, payload, { mode: 0o600 });
@@ -100,13 +139,28 @@ export function createExaBudget(options: {
 	return {
 		snapshot(): ExaBudgetSnapshot {
 			const value = current();
+			const spentToday = value.spentTodayUsd ?? 0;
 			const remaining = Math.max(0, limitUsd - value.spentUsd);
-			return { month: value.month, spentUsd: Number(value.spentUsd.toFixed(6)), calls: value.calls, limitUsd, remainingUsd: Number(remaining.toFixed(6)) };
+			const remainingToday = Math.max(0, dailyLimitUsd - spentToday);
+			return {
+				month: value.month,
+				spentUsd: Number(value.spentUsd.toFixed(6)),
+				calls: value.calls,
+				limitUsd,
+				remainingUsd: Number(remaining.toFixed(6)),
+				day: value.day ?? dayKey(clock()),
+				dailyLimitUsd,
+				spentTodayUsd: Number(spentToday.toFixed(6)),
+				remainingTodayUsd: Number(remainingToday.toFixed(6)),
+			};
 		},
 		async record(maxResults: number): Promise<void> {
 			const value = current();
-			value.spentUsd = Math.min(MAX_USD, value.spentUsd + estimateExaCostUsd(maxResults));
+			const cost = estimateExaCostUsd(maxResults);
+			value.spentUsd = Math.min(MAX_USD, value.spentUsd + cost);
+			value.spentTodayUsd = Math.min(MAX_USD, (value.spentTodayUsd ?? 0) + cost);
 			value.calls += 1;
+			value.callsToday = (value.callsToday ?? 0) + 1;
 			await persist();
 		},
 	};

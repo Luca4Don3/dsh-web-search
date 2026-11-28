@@ -41,7 +41,7 @@ import { collapseLineBreaks, escapeMarkdownLabel, escapeMarkdownUrl } from "../s
 import { safeSlice } from "../shared/truncate.js";
 import { expandSecrets, MAX_SECRET_CHARS, redactSecrets } from "../shared/redact.js";
 import { createQuotaManager, type QuotaChannel } from "../quota/core.js";
-import { createExaBudget, DEFAULT_EXA_MONTHLY_USD } from "../quota/exa-budget.js";
+import { createExaBudget, DEFAULT_EXA_DAILY_USD, DEFAULT_EXA_MONTHLY_USD } from "../quota/exa-budget.js";
 import { createPrivateQuotaStateStore } from "../quota/state-store.js";
 import { lookupUsage } from "../quota/usage.js";
 
@@ -126,7 +126,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.6.0";
+const USER_AGENT = "dsh-web-search/0.6.1";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -209,6 +209,9 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 	if (options.exaMonthlyBudgetUsd !== undefined && (typeof options.exaMonthlyBudgetUsd !== "number" || !Number.isFinite(options.exaMonthlyBudgetUsd) || options.exaMonthlyBudgetUsd < 0 || options.exaMonthlyBudgetUsd > 10_000)) {
 		throw new SearchError("INVALID_CONFIG");
 	}
+	if (options.exaDailyBudgetUsd !== undefined && (typeof options.exaDailyBudgetUsd !== "number" || !Number.isFinite(options.exaDailyBudgetUsd) || options.exaDailyBudgetUsd < 0 || options.exaDailyBudgetUsd > 10_000)) {
+		throw new SearchError("INVALID_CONFIG");
+	}
 	if (options.searxngBaseUrl !== undefined) {
 		if (typeof options.searxngBaseUrl !== "string") throw new SearchError("INVALID_CONFIG");
 		const trimmed = options.searxngBaseUrl.trim();
@@ -235,6 +238,7 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 		// 默认关闭：搜索结果的时效性优先，由宿主显式开启。
 		cacheTtlMs: int(options.cacheTtlMs, 0, 0, 3_600_000, "cacheTtlMs"),
 		exaMonthlyBudgetUsd: options.exaMonthlyBudgetUsd ?? DEFAULT_EXA_MONTHLY_USD,
+		exaDailyBudgetUsd: options.exaDailyBudgetUsd ?? DEFAULT_EXA_DAILY_USD,
 	};
 }
 
@@ -317,6 +321,10 @@ export interface ExaBudgetInfo {
 	readonly limitUsd: number;
 	readonly spentUsd: number;
 	readonly remainingUsd: number;
+	readonly day: string;
+	readonly dailyLimitUsd: number;
+	readonly spentTodayUsd: number;
+	readonly remainingTodayUsd: number;
 }
 
 /** 带通道标注的搜索结果：宿主据此提示「本次是否走了计费通道」。 */
@@ -334,6 +342,8 @@ export interface DetailedSearchEngine extends SearchEngine {
 	searchAnnotated(request: SearchRequest, signal?: AbortSignal): Promise<AnnotatedSearchResult>;
 	/** Exa 月度额度快照；未启用状态目录时返回 undefined。 */
 	exaBudgetInfo(): ExaBudgetInfo | undefined;
+	/** 清除所有活动冷却，返回清除条数；用于人工解封误判的通道。 */
+	clearCooldowns(): Promise<number>;
 	searchWithSpill(request: SearchRequest, spill: SpillWriter, signal?: AbortSignal, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & { spillPath?: string; spillComplete?: boolean; spillFailed?: boolean }>;
 }
 
@@ -364,7 +374,12 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	/** Exa 月度赠金额度：达到上限后跳过密钥通道，避免把免费额度用穿。 */
 	const exaBudget = settings.stateDirectory === undefined
 		? undefined
-		: createExaBudget({ stateDirectory: settings.stateDirectory, limitUsd: settings.exaMonthlyBudgetUsd, clock: nowMs });
+		: createExaBudget({
+			stateDirectory: settings.stateDirectory,
+			limitUsd: settings.exaMonthlyBudgetUsd,
+			dailyLimitUsd: settings.exaDailyBudgetUsd,
+			clock: nowMs,
+		});
 	const stateDirectory = options.stateDirectory;
 	// 未给出状态目录时只用进程内状态：不猜测、不创建任何用户目录。
 	const quota = options.quotaManager ?? createQuotaManager({
@@ -743,10 +758,18 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					failures.push({ label: stepLabel(candidate), kind: "missing_key", message: "未配置密钥，已跳过且未发送请求" });
 					continue;
 				}
-				// 赠金额度用尽时直接跳过，不能先发请求再靠 402 兜底。
-				if (candidate.channel === "key" && candidate.backend === "exa" && exaBudget !== undefined && exaBudget.snapshot().remainingUsd <= 0) {
-					failures.push({ label: stepLabel(candidate), kind: "quota_exhausted", message: "Exa 月度赠金额度已用完，已跳过且未发送请求" });
-					continue;
+				// 额度用尽时直接跳过，不能先发请求再靠 402 兜底。
+				// 日上限先于月上限判断：长冷却会让月额度在一天内被吃掉。
+				if (candidate.channel === "key" && candidate.backend === "exa" && exaBudget !== undefined) {
+					const snapshot = exaBudget.snapshot();
+					if (snapshot.remainingTodayUsd <= 0) {
+						failures.push({ label: stepLabel(candidate), kind: "quota_exhausted", message: "Exa 每日计费上限已用完，已跳过且未发送请求（明日自动恢复）" });
+						continue;
+					}
+					if (snapshot.remainingUsd <= 0) {
+						failures.push({ label: stepLabel(candidate), kind: "quota_exhausted", message: "Exa 月度赠金额度已用完，已跳过且未发送请求" });
+						continue;
+					}
 				}
 				const step: RouteStep = { ...candidate, ...(apiKey === undefined ? {} : { apiKey }) };
 				try {
@@ -917,6 +940,14 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		},
 		exaBudgetInfo(): ExaBudgetInfo | undefined {
 			return exaBudget?.snapshot();
+		},
+		/** 清冷却需要先初始化状态，再落盘；两者都走同一条有界收尾。 */
+		async clearCooldowns(): Promise<number> {
+			await quota.initialize();
+			initializedOnce = true;
+			const cleared = quota.clearCooldowns();
+			if (cleared > 0) await flushQuotaBounded();
+			return cleared;
 		},
 		async dispose(): Promise<void> {
 			if (disposed) return;

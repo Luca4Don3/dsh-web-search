@@ -4,12 +4,19 @@ export declare const EXA_LITE_USD_PER_REQUEST = 0.004;
 export declare const EXA_EXTRA_RESULT_USD = 0.001;
 /** Starter 计划的月度赠金。 */
 export declare const DEFAULT_EXA_MONTHLY_USD = 10;
+/** 每日计费上限：月度赠金是一次性的，长冷却会把它在短时间内吃光。 */
+export declare const DEFAULT_EXA_DAILY_USD = 1;
 export interface ExaBudgetSnapshot {
     readonly month: string;
     readonly spentUsd: number;
     readonly calls: number;
     readonly limitUsd: number;
     readonly remainingUsd: number;
+    /** UTC 日期键，跨天时当日花费自动归零。 */
+    readonly day: string;
+    readonly dailyLimitUsd: number;
+    readonly spentTodayUsd: number;
+    readonly remainingTodayUsd: number;
 }
 export interface ExaBudget {
     snapshot(): ExaBudgetSnapshot;
@@ -18,6 +25,8 @@ export interface ExaBudget {
 }
 /** 自然月键（UTC）：跨月时自动归零。 */
 export declare function monthKey(now: number): string;
+/** 自然日键（UTC）：跨天时当日花费自动归零。 */
+export declare function dayKey(now: number): string;
 /** 单次请求的估算花费；非安全整数输入按 1 条结果处理。 */
 export declare function estimateExaCostUsd(maxResults: number): number;
 /**
@@ -28,5 +37,6 @@ export declare function estimateExaCostUsd(maxResults: number): number;
 export declare function createExaBudget(options: {
     readonly stateDirectory: string;
     readonly limitUsd?: number;
+    readonly dailyLimitUsd?: number;
     readonly clock?: () => number;
 }): ExaBudget;

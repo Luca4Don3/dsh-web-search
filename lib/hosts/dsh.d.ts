@@ -35,6 +35,7 @@ export declare function readFlag(value: VolatileFlag): boolean;
 export declare const Config: z<any, any>;
 export interface DshConfig {
     allowBillable?: VolatileFlag;
+    exaDailyBudgetUsd?: number;
     timeoutMs?: number;
     totalTimeoutMs?: number;
     maxResponseBytes?: number;

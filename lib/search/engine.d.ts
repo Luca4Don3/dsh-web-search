@@ -81,6 +81,10 @@ export interface ExaBudgetInfo {
     readonly limitUsd: number;
     readonly spentUsd: number;
     readonly remainingUsd: number;
+    readonly day: string;
+    readonly dailyLimitUsd: number;
+    readonly spentTodayUsd: number;
+    readonly remainingTodayUsd: number;
 }
 /** 带通道标注的搜索结果：宿主据此提示「本次是否走了计费通道」。 */
 export interface AnnotatedSearchResult extends SearchResult {
@@ -96,6 +100,8 @@ export interface DetailedSearchEngine extends SearchEngine {
     searchAnnotated(request: SearchRequest, signal?: AbortSignal): Promise<AnnotatedSearchResult>;
     /** Exa 月度额度快照；未启用状态目录时返回 undefined。 */
     exaBudgetInfo(): ExaBudgetInfo | undefined;
+    /** 清除所有活动冷却，返回清除条数；用于人工解封误判的通道。 */
+    clearCooldowns(): Promise<number>;
     searchWithSpill(request: SearchRequest, spill: SpillWriter, signal?: AbortSignal, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & {
         spillPath?: string;
         spillComplete?: boolean;

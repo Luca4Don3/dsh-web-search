@@ -41,7 +41,13 @@ window.__ModuleLoader__.load({
 			footnote: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索）。额度记账在内核完成，用尽后自动跳过密钥通道，其余匿名通道不受影响。",
 			budgetTitle: "本月额度",
 			budgetUsage: (spent, limit, remaining) => `已用 $${spent} / $${limit}，剩余 $${remaining}`,
+			budgetTodayTitle: "今日额度",
+			budgetTodayUsage: (spent, limit) => `已用 $${spent} / $${limit}`,
 			budgetUnavailable: "本月额度暂时读不到（改用搜索结果里的通道提示）。",
+			clearCooldown: "清除冷却",
+			cooldownCleared: (count) => (count > 0 ? `已清除 ${count} 个通道的冷却` : "当前没有处于冷却的通道"),
+			cooldownFailed: "清除冷却失败，请重试",
+			cooldownUnavailable: "当前环境不支持清除冷却",
 			tier: "lite · $4/1k",
 		};
 		const en = {
@@ -67,7 +73,13 @@ window.__ModuleLoader__.load({
 			footnote: "Exa Starter grants $10 per month (about 2,500 lite searches). The budget is tracked in the kernel and skipped once exhausted; other channels are unaffected.",
 			budgetTitle: "This month",
 			budgetUsage: (spent, limit, remaining) => `$${spent} of $${limit} used, $${remaining} left`,
+			budgetTodayTitle: "Today",
+			budgetTodayUsage: (spent, limit) => `$${spent} of $${limit} used`,
 			budgetUnavailable: "Budget unavailable right now; the search result carries the channel note instead.",
+			clearCooldown: "Clear cooldowns",
+			cooldownCleared: (count) => (count > 0 ? `Cleared cooldowns for ${count} channel(s)` : "No channel is cooling down"),
+			cooldownFailed: "Could not clear cooldowns; try again",
+			cooldownUnavailable: "This environment cannot clear cooldowns",
 			tier: "lite · $4/1k",
 		};
 
@@ -90,6 +102,7 @@ window.__ModuleLoader__.load({
 .ws-exa-budget { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .ws-exa-budget-title { color: var(--dsw-alias-label-tertiary); }
 .ws-exa-budget-value { font-weight: 600; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
+.ws-exa-budget-today { color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
 `;
 		function ensureStyles() {
 			if (typeof document === "undefined" || document.getElementById(PANEL_STYLE_ID) !== null) return;
@@ -178,6 +191,17 @@ window.__ModuleLoader__.load({
 					patch({ phase: "ready", status: t("clearFailed"), tone: "error" });
 				}
 			};
+			const onClearCooldown = async () => {
+				patch({ status: t("saving"), tone: "muted" });
+				let cleared;
+				try { cleared = await props.clearCooldowns(); } catch { cleared = undefined; }
+				if (cleared === undefined) {
+					patch({ status: t("cooldownFailed"), tone: "error" });
+					return;
+				}
+				patch({ status: t("cooldownCleared")(cleared), tone: cleared > 0 ? "ok" : "muted" });
+			};
+
 			const onToggleBilling = async (next) => {
 				// 开关立即落盘：与官方设置页的开关一致，不额外要求点保存。
 				patch({ allowBillable: next, status: null, tone: "muted" });
@@ -226,6 +250,11 @@ window.__ModuleLoader__.load({
 						disabled: busy || locked || !state.configured,
 						onClick: onClear,
 					}, t("clear")),
+					h(primitives.Button, {
+						variant: "outline",
+						disabled: busy,
+						onClick: onClearCooldown,
+					}, t("clearCooldown")),
 					state.status === null ? null : h("span", {
 						className: "ws-exa-status",
 						"data-tone": state.tone,
@@ -240,6 +269,13 @@ window.__ModuleLoader__.load({
 							state.budget.limitUsd.toFixed(0),
 							state.budget.remainingUsd.toFixed(2),
 						)),
+					typeof state.budget.dailyLimitUsd === "number" && state.budget.dailyLimitUsd > 0
+						? h("span", { className: "ws-exa-budget-today" },
+							t("budgetTodayTitle") + " " + t("budgetTodayUsage")(
+								state.budget.spentTodayUsd.toFixed(2),
+								state.budget.dailyLimitUsd.toFixed(2),
+							))
+						: null,
 				),
 				h("p", { className: "ws-exa-footnote" }, t("footnote")),
 			);
@@ -276,7 +312,23 @@ window.__ModuleLoader__.load({
 						if (!value || typeof value !== "object") return undefined;
 						const { limitUsd, spentUsd, remainingUsd } = value;
 						if (![limitUsd, spentUsd, remainingUsd].every((n) => typeof n === "number" && Number.isFinite(n))) return undefined;
-						return { limitUsd, spentUsd, remainingUsd };
+						return {
+							limitUsd,
+							spentUsd,
+							remainingUsd,
+							...(typeof value.dailyLimitUsd === "number" ? { dailyLimitUsd: value.dailyLimitUsd } : {}),
+							...(typeof value.spentTodayUsd === "number" ? { spentTodayUsd: value.spentTodayUsd } : {}),
+						};
+					},
+					// 清除冷却同样只走宿主路由；拿不到就返回 undefined，面板据此报「不支持」。
+					clearCooldowns: async () => {
+						if (typeof fetch !== "function") return undefined;
+						let response;
+						try { response = await fetch("/web-search/clear-cooldown", { method: "POST", headers: { accept: "application/json" } }); } catch { return undefined; }
+						if (!response.ok) return undefined;
+						let value;
+						try { value = await response.json(); } catch { return undefined; }
+						return typeof value?.cleared === "number" ? value.cleared : undefined;
 					},
 					log: (label, error) => console.error("[dsh-web-search]", label, error),
 				}),

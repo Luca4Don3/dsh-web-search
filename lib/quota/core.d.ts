@@ -72,6 +72,7 @@ export declare function createQuotaManager(options?: QuotaManagerOptions): {
     initialize: () => Promise<void>;
     restore: () => Promise<void>;
     getCooldown: (backend: QuotaBackend, channel: QuotaChannel, credentialOrCooldown?: string | number, cooldownMs?: number) => QuotaCooldown | undefined;
+    clearCooldowns: () => number;
     recordFailure: (backend: QuotaBackend, channel: QuotaChannel, reason: QuotaFailureReason, failureOptions?: QuotaFailureOptions) => QuotaCooldown | undefined;
     recordSuccess: (backend: QuotaBackend, channel: QuotaChannel, credentialOrCooldown?: string | number, cooldownMs?: number) => void;
     lookupBalance: (input: QuotaBalanceInput) => Promise<QuotaBalance>;

@@ -347,6 +347,28 @@ export function createQuotaManager(options: QuotaManagerOptions = {}) {
 		return active === undefined ? undefined : cooldownFrom(active, now);
 	};
 
+	/**
+	 * 清除所有活动冷却（人工解封）。
+	 *
+	 * 冷却只能靠时间自然过期，一旦被误封（例如上游一次性 429）就再无解除手段；
+	 * 这里把每条记录按「成功」处理：标记 cleared、递增事件序号并持久化，
+	 * 因此回拨时钟也不会把旧失败重新翻上来。
+	 * @returns 实际清除的冷却条数。
+	 */
+	const clearCooldowns = (): number => {
+		assertInitialized();
+		const now = clock();
+		let cleared = 0;
+		for (const [key, record] of records) {
+			if (record.cleared === true) continue;
+			if (record.until <= now) continue;
+			records.set(key, { ...record, failureCount: 0, until: now, updatedAt: now, cleared: true });
+			noteEvent(key);
+			cleared += 1;
+		}
+		return cleared;
+	};
+
 	const recordSuccess = (
 		backend: QuotaBackend,
 		channel: QuotaChannel,
@@ -634,6 +656,7 @@ export function createQuotaManager(options: QuotaManagerOptions = {}) {
 		initialize,
 		restore: initialize,
 		getCooldown,
+		clearCooldowns,
 		recordFailure,
 		recordSuccess,
 		lookupBalance,
