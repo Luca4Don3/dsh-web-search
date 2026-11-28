@@ -10,5 +10,7 @@ export interface SearchRequestConfig {
     exaMonthlyBudgetUsd: number;
     /** 自建 SearXNG 根地址；未设置时不启用该提供方。 */
     searxngBaseUrl?: string;
+    /** 匿名阶段是否启用对冲式并发；PI_WEB_SEARCH_ANONYMOUS_HEDGE=0 可关闭。 */
+    anonymousHedge: boolean;
 }
 export declare function readSearchRequestConfig(env?: NodeJS.ProcessEnv): SearchRequestConfig;

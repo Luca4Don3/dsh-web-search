@@ -96,7 +96,8 @@ test("极小总预算：多个匿名通道均挂起时请求次数与总耗时�
 });
 
 test("单通道打满总预算即停止，不再尝试后续通道", async () => {
-	await withEnv({ PI_WEB_SEARCH_TOTAL_TIMEOUT_MS: "1000", PI_WEB_SEARCH_TIMEOUT_MS: "5000", PI_WEB_SEARCH_RETRIES: "0" },
+	// 这条用例验证的是「单通道打满预算就别再起新通道」的串行语义，因此关掉对冲。
+	await withEnv({ PI_WEB_SEARCH_TOTAL_TIMEOUT_MS: "1000", PI_WEB_SEARCH_TIMEOUT_MS: "5000", PI_WEB_SEARCH_RETRIES: "0", PI_WEB_SEARCH_ANONYMOUS_HEDGE: "0" },
 		async () => await withFetch("hang", async (getCalls) => {
 			const { tool } = registerTool();
 			const startedAt = Date.now();

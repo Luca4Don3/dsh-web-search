@@ -16,13 +16,16 @@ const url = (id) => `https://example.com/${id}`;
 const parallel = (ids) => JSON.stringify({ results: ids.map((id) => ({ url: url(id), title: `标题${id}`, excerpts: [`摘要${id}`] })) });
 
  test("配置默认、空值与闭区间端点", () => {
-	const defaults = { retries: 1, timeoutMs: 25000, totalTimeoutMs: 90000, cacheTtlMs: 0, exaMonthlyBudgetUsd: 10 };
+	const defaults = { retries: 1, timeoutMs: 25000, totalTimeoutMs: 90000, cacheTtlMs: 0, exaMonthlyBudgetUsd: 10, anonymousHedge: true };
 	assert.deepEqual(readSearchRequestConfig({}), defaults);
 	assert.deepEqual(readSearchRequestConfig({ PI_WEB_SEARCH_RETRIES: " ", PI_WEB_SEARCH_TIMEOUT_MS: "", PI_WEB_SEARCH_TOTAL_TIMEOUT_MS: "  ", PI_WEB_SEARCH_CACHE_TTL_MS: "", PI_WEB_SEARCH_EXA_MONTHLY_USD: "" }), defaults);
 	for (const retries of [0, 1, 3]) for (const timeoutMs of [100, 25000, 120000]) for (const totalTimeoutMs of [1000, 90000, 600000]) {
-		assert.deepEqual(readSearchRequestConfig({ PI_WEB_SEARCH_RETRIES: String(retries), PI_WEB_SEARCH_TIMEOUT_MS: String(timeoutMs), PI_WEB_SEARCH_TOTAL_TIMEOUT_MS: String(totalTimeoutMs) }), { retries, timeoutMs, totalTimeoutMs, cacheTtlMs: 0, exaMonthlyBudgetUsd: 10 });
+		assert.deepEqual(readSearchRequestConfig({ PI_WEB_SEARCH_RETRIES: String(retries), PI_WEB_SEARCH_TIMEOUT_MS: String(timeoutMs), PI_WEB_SEARCH_TOTAL_TIMEOUT_MS: String(totalTimeoutMs) }), { retries, timeoutMs, totalTimeoutMs, cacheTtlMs: 0, exaMonthlyBudgetUsd: 10, anonymousHedge: true });
 	}
 	assert.deepEqual(readSearchRequestConfig({ PI_WEB_SEARCH_CACHE_TTL_MS: "60000", PI_WEB_SEARCH_EXA_MONTHLY_USD: "2.5" }), { ...defaults, cacheTtlMs: 60000, exaMonthlyBudgetUsd: 2.5 });
+	// 对冲开关既能关也能显式开。
+	assert.equal(readSearchRequestConfig({ PI_WEB_SEARCH_ANONYMOUS_HEDGE: "0" }).anonymousHedge, false);
+	assert.equal(readSearchRequestConfig({ PI_WEB_SEARCH_ANONYMOUS_HEDGE: "on" }).anonymousHedge, true);
 });
 
  test("非法配置显式失败且不回显", () => {

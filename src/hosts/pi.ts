@@ -228,6 +228,7 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 				retries: requestConfig.retries,
 				cacheTtlMs: requestConfig.cacheTtlMs,
 				exaMonthlyBudgetUsd: requestConfig.exaMonthlyBudgetUsd,
+				anonymousHedge: requestConfig.anonymousHedge,
 				...(requestConfig.searxngBaseUrl === undefined ? {} : { searxngBaseUrl: requestConfig.searxngBaseUrl }),
 				// 只有真正走磁盘持久化时才创建宿主目录：
 				// 注入内存管理器或测试替身时不应产生任何文件系统副作用。

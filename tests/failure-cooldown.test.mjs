@@ -7,7 +7,8 @@ import { createQuotaManager } from "../lib/quota/core.js";
 
 const limited = () => new Response("离线虚构限流", { status: 429, headers: { "retry-after": "3600" } });
 const pending = () => new Promise(() => {});
-const options = { allowBillable: false, retries: 0, timeoutMs: 2_000, totalTimeoutMs: 3_000 };
+// 这些用例按请求次数与冷却继承做断言，必须串行：对冲会额外起通道，语义会被掩盖。
+const options = { allowBillable: false, retries: 0, timeoutMs: 2_000, totalTimeoutMs: 3_000, anonymousHedge: false };
 const dependencies = (fetch) => ({
   env: {},
   resolveKey() { assert.fail("离线测试禁止读取凭据"); },
