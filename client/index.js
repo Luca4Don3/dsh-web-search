@@ -31,9 +31,9 @@ window.__ModuleLoader__.load({
 			billingTitle: "启用计费通道",
 			billingHint: "关闭时只使用匿名通道；打开后，匿名通道全部失败才会使用上面的密钥。保存后立即生效。",
 			budgetTitle: "本月额度",
-			budgetUsage: (spent, limit, remaining) => `已用 $${spent} / $${limit}，剩余 $${remaining}`,
+			budgetRemaining: (value) => `剩余 ${value}`,
 			budgetTodayTitle: "今日额度",
-			budgetTodayUsage: (spent, limit) => `已用 $${spent} / $${limit}`,
+			budgetTodayUsage: (spent, limit) => `今日已用 ${spent} / ${limit}`,
 			budgetEmpty: "额度已用完，Exa 计费通道暂不参与查询；额度恢复后自动接回。",
 			save: "保存密钥",
 			clear: "清除密钥",
@@ -48,7 +48,7 @@ window.__ModuleLoader__.load({
 			loadFailed: "读取凭据状态失败，可尝试重新打开本页",
 			cooldownCleared: (count) => (count > 0 ? `已清除 ${count} 个通道的冷却` : "当前没有处于冷却的通道"),
 			cooldownFailed: "清除冷却失败，请重试",
-			footnote: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索），按日另设上限防止一次长冷却吃光整月额度。额度用尽后计费通道整条停用，其余匿名通道不受影响。",
+			footnote: "Exa Starter 每月赠送 $10，约 2,500 次 lite 搜索。",
 		};
 		const en = {
 			title: "Exa search",
@@ -61,9 +61,9 @@ window.__ModuleLoader__.load({
 			billingTitle: "Allow billable channels",
 			billingHint: "When off, only anonymous channels run; when on, the key above is used after anonymous channels fail. Takes effect immediately.",
 			budgetTitle: "This month",
-			budgetUsage: (spent, limit, remaining) => `$${spent} of $${limit} used, $${remaining} left`,
+			budgetRemaining: (value) => `${value} left`,
 			budgetTodayTitle: "Today",
-			budgetTodayUsage: (spent, limit) => `$${spent} of $${limit} used`,
+			budgetTodayUsage: (spent, limit) => `Today ${spent} of ${limit}`,
 			budgetEmpty: "Budget exhausted: the Exa billable channel is paused and returns automatically once credit is available.",
 			save: "Save key",
 			clear: "Clear key",
@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
 			loadFailed: "Could not read the credential status; reopen this page",
 			cooldownCleared: (count) => (count > 0 ? `Cleared cooldowns for ${count} channel(s)` : "No channel is cooling down"),
 			cooldownFailed: "Could not clear cooldowns; try again",
-			footnote: "Exa Starter grants $10 per month (about 2,500 lite searches), with a separate daily cap so one long cooldown cannot spend the month at once. When the budget is gone the whole billable chain stops; anonymous channels are unaffected.",
+			footnote: "Exa Starter grants $10 per month, about 2,500 lite searches.",
 		};
 
 		/**
@@ -86,7 +86,12 @@ window.__ModuleLoader__.load({
 		 * sectionTitle / field / panel / hint / link。只保留必要的布局，控件由 primitives 提供。
 		 */
 		const CSS = `
-.ws-section { display: flex; flex-direction: column; }
+/* 字体跟随系统中文：macOS 用苹方，Windows 退到微软雅黑/思源黑体，其余走系统无衬线。 */
+.ws-section {
+	display: flex;
+	flex-direction: column;
+	font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+}
 .ws-title { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--dsw-alias-label-primary); }
 .ws-desc { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
 .ws-panel { display: flex; flex-direction: column; padding: 0 16px; margin-top: 16px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); }
@@ -95,8 +100,9 @@ window.__ModuleLoader__.load({
 .ws-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
 .ws-panel > * + .ws-row { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 .ws-label { font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--dsw-alias-label-primary); }
-.ws-value { font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; text-align: end; }
-.ws-value-dim { font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
+.ws-metric { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.ws-metric-value { font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary); font-weight: 500; }
+.ws-metric-sep { font-size: 12px; line-height: 1.5; color: var(--dsw-alias-border-l3); }
 .ws-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }
 .ws-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .ws-status { font-size: 12px; line-height: 1.5; }
@@ -246,21 +252,21 @@ window.__ModuleLoader__.load({
 							onChange: onToggleBilling,
 						}),
 					),
-					budget === undefined ? null : h("div", { className: "ws-row" },
+					// 额度与凭据字段同构：标签在上、数值在下，靠标签行而非对齐方式区分层级。
+					budget === undefined ? null : h("div", { className: "ws-field" },
 						h("span", { className: "ws-label" }, t("budgetTitle")),
-						h("div", { style: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 } },
-							h("span", { className: "ws-value" }, t("budgetUsage")(
-								budget.spentUsd.toFixed(2),
-								budget.limitUsd.toFixed(0),
-								budget.remainingUsd.toFixed(2),
-							)),
-							typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0
-								? h("span", { className: "ws-value-dim" }, t("budgetTodayTitle") + " " + t("budgetTodayUsage")(
-									budget.spentTodayUsd.toFixed(2),
-									budget.dailyLimitUsd.toFixed(2),
-								))
-								: null,
+						h("div", { className: "ws-metric" },
+							h("span", { className: "ws-metric-value" }, "$" + budget.spentUsd.toFixed(2)),
+							h("span", { className: "ws-metric-sep" }, "/"),
+							h("span", { className: "ws-metric-value" }, "$" + budget.limitUsd.toFixed(2)),
+							h("span", { className: "ws-hint" }, t("budgetRemaining")("$" + budget.remainingUsd.toFixed(2))),
 						),
+						typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0
+							? h("p", { className: "ws-hint" }, t("budgetTodayUsage")(
+								"$" + budget.spentTodayUsd.toFixed(2),
+								"$" + budget.dailyLimitUsd.toFixed(2),
+							))
+							: null,
 					),
 				),
 				budgetEmpty ? h("p", { className: "ws-warning", role: "status" }, t("budgetEmpty")) : null,

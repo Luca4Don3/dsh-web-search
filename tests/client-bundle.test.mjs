@@ -118,6 +118,10 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
 			assert.equal(typeof calls.locale[0][1].en[key], "string", key);
 		}
+		// 额度文案是函数：调用时必须给出可直接展示的中文/英文句子。
+		assert.equal(calls.locale[0][1].zh.budgetRemaining("$9.88"), "剩余 $9.88");
+		assert.equal(calls.locale[0][1].en.budgetRemaining("$9.88"), "$9.88 left");
+		assert.equal(calls.locale[0][1].zh.budgetTodayUsage("$0.02", "$1.00"), "今日已用 $0.02 / $1.00");
 		assert.equal(calls.slots.length, 1);
 		assert.equal(calls.slots[0][0], "plugins.bundle.config");
 		calls.slots[0][1]();
