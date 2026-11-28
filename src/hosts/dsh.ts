@@ -19,6 +19,7 @@ import {
 	type WebSearchResult,
 } from "@deepseek-ai/dsh-web";
 import { homedir } from "node:os";
+import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import type { AnnotatedSearchResult, DetailedSearchEngine, SearchTimingEvent } from "../search/engine.js";
 import { createSearchEngine, clampResults, renderOutcome, type SearchOutcomeResult } from "../search/engine.js";
@@ -129,14 +130,27 @@ interface CredentialSeam {
  * @param ctx - 宿主上下文，用于取 logger。
  * @param event - 内核给出的计时快照。
  */
-function logTiming(ctx: { readonly logger?: { info?: (message: string) => void } | undefined }, event: SearchTimingEvent): void {
+function logTiming(ctx: { readonly logger?: { info?: (message: string) => void } | undefined }, event: SearchTimingEvent, logPath: string): void {
 	const at = `+${String(event.atMs).padStart(6)}ms`;
 	const elapsed = `${String(event.elapsedMs).padStart(6)}ms`;
 	const state = event.phase === "ok" ? "ok" : event.phase === "error" ? `error:${event.kind ?? "unknown"}` : "start";
+	const line = `[dsh-web-search] ${at} ${event.backend}/${event.channel} ${state} elapsed=${elapsed}`;
 	try {
-		ctx.logger?.info?.(`[dsh-web-search] ${at} ${event.backend}/${event.channel} ${state} elapsed=${elapsed}`);
+		ctx.logger?.info?.(line);
 	} catch {
 		// 诊断失败不影响搜索。
+	}
+	// 宿主 logger 在桌面端未必落到可读文件，所以同时追加到状态目录，
+	// 用户和排查者都能直接看。超过上限时只保留后半段。
+	try {
+		appendFileSync(logPath, line + "\n", { mode: 0o600 });
+		const { size } = statSync(logPath);
+		if (size > 256 * 1024) {
+			const kept = readFileSync(logPath, "utf8").split("\n").slice(-400).join("\n");
+			writeFileSync(logPath, kept, { mode: 0o600 });
+		}
+	} catch {
+		// 写盘失败同样不影响搜索。
 	}
 }
 
@@ -452,7 +466,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					resolveKey: resolveKey as never,
 					allowBillableLive,
 					// 关闭时回调根本不注册，内核侧也就没有额外开销。
-					...(readFlag(config.debugTiming as never) ? { onTiming: (event) => logTiming(ctx, event) } : {}),
+					...(readFlag(config.debugTiming as never) ? { onTiming: (event) => logTiming(ctx, event, join(stateDirectory, "timing.log")) } : {}),
 					...(dependencies.clock === undefined ? {} : { clock: dependencies.clock }),
 				});
 			} catch {
