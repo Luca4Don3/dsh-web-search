@@ -20,6 +20,7 @@ import {
 } from "@deepseek-ai/dsh-web";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import type { AnnotatedSearchResult, DetailedSearchEngine } from "../search/engine.js";
 import { createSearchEngine, clampResults, renderOutcome, type SearchOutcomeResult } from "../search/engine.js";
 import { getProviderMetadata } from "../search/registry.js";
 import type { ProviderId } from "../search/contracts.js";
@@ -143,9 +144,24 @@ export class FreeFirstProvider implements WebSearchProvider {
 	async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
 		if (this.disposed) throw new WebError("搜索提供方已关闭", "WEB_PROVIDER_UNAVAILABLE");
 		try {
-			const result = await this.engine.search({ query: request.query, ...(request.maxResults === undefined ? {} : { maxResults: request.maxResults }) }, signal);
+			const query = { query: request.query, ...(request.maxResults === undefined ? {} : { maxResults: request.maxResults }) };
+			const engine = this.engine as Partial<DetailedSearchEngine>;
+			// 匿名通道的结果保持原样不加噪；计费通道必须留下痕迹，否则扣费无人可见。
+			if (typeof engine.searchAnnotated !== "function") {
+				const plain = await this.engine.search(query, signal);
+				return {
+					...(plain.content === undefined ? {} : { content: plain.content }),
+					sources: plain.sources,
+					truncated: plain.truncated,
+				};
+			}
+			const result = await engine.searchAnnotated(query, signal);
+			const note = channelNote(result);
+			const content = note === undefined
+				? result.content
+				: (result.content === undefined ? note : `${note}\n\n${result.content}`);
 			return {
-				...(result.content === undefined ? {} : { content: result.content }),
+				...(content === undefined ? {} : { content }),
 				sources: result.sources,
 				truncated: result.truncated,
 			};
@@ -160,6 +176,22 @@ export class FreeFirstProvider implements WebSearchProvider {
 		this.disposed = true;
 		await this.engine.dispose();
 	}
+}
+
+/**
+ * 计费通道的可见提示。
+ *
+ * 匿名结果不加任何前缀（常态就是免费，加噪没有收益）；只有真的用了密钥通道时
+ * 才写一行，让人和模型都能看出「这次花钱了」，并给出本月额度余量。
+ */
+function channelNote(result: AnnotatedSearchResult): string | undefined {
+	if (result.channel !== "key") return undefined;
+	const budget = result.exaBudget;
+	if (budget === undefined) return `【通道】${result.backend} · 计费通道`;
+	const spent = budget.spentUsd.toFixed(2);
+	const limit = budget.limitUsd.toFixed(0);
+	const remaining = budget.remainingUsd.toFixed(2);
+	return `【通道】${result.backend} · 计费通道（本月已用 $${spent} / $${limit}，剩余 $${remaining}）`;
 }
 
 /** 对外展示的地址：只保留 origin 与 pathname，不泄露查询串与片段。 */
@@ -400,6 +432,30 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			// 而不是只能靠「未被选中」的告警反推；没有这条就说明条目没加载。
 			logRegistered(ctx);
 			warnIfNotSelected(ctx, web);
+			// 插件页要显示「本月已用 / 剩余」，而额度快照只存在于宿主进程里。
+			// 宿主提供 webServer 时挂一个只读路由；Electron 用 file:// 加载页面，
+			// 没有该服务，此时面板会自动隐藏这一行。
+			ctx.effect(() => {
+				const server = (ctx as { get?: (name: string) => unknown }).get?.("webServer") as {
+					register?: (route: { kind: "exact"; path: string; resource: () => Response | Promise<Response> }) => () => void;
+				} | undefined;
+				if (server === undefined || typeof server.register !== "function") return () => {};
+				const engineLike = engine as Partial<DetailedSearchEngine>;
+				const dispose = server.register({
+					kind: "exact",
+					path: "/web-search/exa-budget",
+					resource: () => new Response(JSON.stringify(engineLike.exaBudgetInfo?.() ?? null), {
+						headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+					}),
+				});
+				return () => {
+					try {
+						dispose?.();
+					} catch {
+						// 路由已被宿主回收时不重复报错。
+					}
+				};
+			}, "web-search.budget-route");
 			ctx.effect(() => async () => {
 				unregisterSearch?.();
 				unregisterFetch?.();
@@ -415,5 +471,5 @@ export function apply(ctx: Context, config: DshConfig = {}): void {
 	createPlugin().apply(ctx, config);
 }
 
-export type { SearchOutcomeResult };
+export type { SearchOutcomeResult, AnnotatedSearchResult };
 export { clampResults, renderOutcome };

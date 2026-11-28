@@ -1,5 +1,5 @@
 import { BackendError, type SearchErrorKind } from "./core.js";
-import type { ProviderId, SearchDependencies, SearchEngine, SearchOptions, SearchRequest, SearchSource } from "./contracts.js";
+import type { ProviderId, SearchDependencies, SearchEngine, SearchOptions, SearchRequest, SearchResult, SearchSource } from "./contracts.js";
 import { createQuotaManager } from "../quota/core.js";
 /** 一次尝试：某个后端的某个通道。 */
 export interface RouteStep {
@@ -75,9 +75,27 @@ export type SpillWriter = (text: string) => Promise<{
     path: string;
     complete: boolean;
 }>;
+/** Exa 月度额度快照：只有金额与月份，不含任何密钥信息。 */
+export interface ExaBudgetInfo {
+    readonly month: string;
+    readonly limitUsd: number;
+    readonly spentUsd: number;
+    readonly remainingUsd: number;
+}
+/** 带通道标注的搜索结果：宿主据此提示「本次是否走了计费通道」。 */
+export interface AnnotatedSearchResult extends SearchResult {
+    readonly backend: ProviderId;
+    readonly channel: "free" | "key";
+    readonly accessTier: "anonymous" | "billable";
+    readonly exaBudget?: ExaBudgetInfo;
+}
 /** 内核实例：在公开契约之外提供宿主诊断与呈现所需的附加能力。 */
 export interface DetailedSearchEngine extends SearchEngine {
     searchDetailed(request: SearchRequest, signal?: AbortSignal): Promise<SearchOutcomeResult>;
+    /** 与 {@link SearchEngine.search} 相同，但额外带回本次使用的通道与 Exa 额度快照。 */
+    searchAnnotated(request: SearchRequest, signal?: AbortSignal): Promise<AnnotatedSearchResult>;
+    /** Exa 月度额度快照；未启用状态目录时返回 undefined。 */
+    exaBudgetInfo(): ExaBudgetInfo | undefined;
     searchWithSpill(request: SearchRequest, spill: SpillWriter, signal?: AbortSignal, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & {
         spillPath?: string;
         spillComplete?: boolean;

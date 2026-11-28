@@ -126,7 +126,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.5.9";
+const USER_AGENT = "dsh-web-search/0.6.0";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -311,9 +311,29 @@ export { redactSecrets, expandSecrets } from "../shared/redact.js";
 /** 正文落盘回调：返回写入路径与内容是否完整。 */
 export type SpillWriter = (text: string) => Promise<{ path: string; complete: boolean }>;
 
+/** Exa 月度额度快照：只有金额与月份，不含任何密钥信息。 */
+export interface ExaBudgetInfo {
+	readonly month: string;
+	readonly limitUsd: number;
+	readonly spentUsd: number;
+	readonly remainingUsd: number;
+}
+
+/** 带通道标注的搜索结果：宿主据此提示「本次是否走了计费通道」。 */
+export interface AnnotatedSearchResult extends SearchResult {
+	readonly backend: ProviderId;
+	readonly channel: "free" | "key";
+	readonly accessTier: "anonymous" | "billable";
+	readonly exaBudget?: ExaBudgetInfo;
+}
+
 /** 内核实例：在公开契约之外提供宿主诊断与呈现所需的附加能力。 */
 export interface DetailedSearchEngine extends SearchEngine {
 	searchDetailed(request: SearchRequest, signal?: AbortSignal): Promise<SearchOutcomeResult>;
+	/** 与 {@link SearchEngine.search} 相同，但额外带回本次使用的通道与 Exa 额度快照。 */
+	searchAnnotated(request: SearchRequest, signal?: AbortSignal): Promise<AnnotatedSearchResult>;
+	/** Exa 月度额度快照；未启用状态目录时返回 undefined。 */
+	exaBudgetInfo(): ExaBudgetInfo | undefined;
 	searchWithSpill(request: SearchRequest, spill: SpillWriter, signal?: AbortSignal, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & { spillPath?: string; spillComplete?: boolean; spillFailed?: boolean }>;
 }
 
@@ -876,6 +896,27 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		async search(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
 			const result = await runSearch(request, signal);
 			return buildBoundedResult(result, settings.maxChars);
+		},
+		/**
+		 * 同 {@link SearchEngine.search}，但把「用了哪条通道」一并带回。
+		 *
+		 * 计费通道会真花钱，而正文与来源看不出区别；宿主需要这个标注才能提示用户，
+		 * 而不是让扣费发生在无声处。只有 Exa 计费通道附带额度快照，其余通道不带。
+		 */
+		async searchAnnotated(request: SearchRequest, signal?: AbortSignal): Promise<AnnotatedSearchResult> {
+			const result = await runSearch(request, signal);
+			const bounded = buildBoundedResult(result, settings.maxChars);
+			const budget = result.backend === "exa" && result.channel === "key" ? exaBudget?.snapshot() : undefined;
+			return {
+				...bounded,
+				backend: result.backend,
+				channel: result.channel,
+				accessTier: result.accessTier,
+				...(budget === undefined ? {} : { exaBudget: budget }),
+			};
+		},
+		exaBudgetInfo(): ExaBudgetInfo | undefined {
+			return exaBudget?.snapshot();
 		},
 		async dispose(): Promise<void> {
 			if (disposed) return;

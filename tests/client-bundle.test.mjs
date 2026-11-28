@@ -113,7 +113,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale.length, 1);
 		assert.equal(calls.locale[0][0], "dsh-web-search.settings");
 		// 面板文案必须齐全，避免渲染出 undefined。
-		for (const key of ["keyLabel", "configured", "unset", "billingTitle", "billingHint", "save", "clear", "footnote"]) {
+		for (const key of ["keyLabel", "configured", "unset", "billingTitle", "billingHint", "save", "clear", "footnote", "budgetTitle", "budgetUnavailable"]) {
 			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
 			assert.equal(typeof calls.locale[0][1].en[key], "string", key);
 		}
@@ -134,6 +134,8 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		await injected.unset();
 		assert.equal(calls.unset, REF);
 
+		// 额度读取失败（无该路由）必须返回 undefined，而不是抛错或显示 0。
+		assert.equal(await injected.budget(), undefined);
 		assert.equal(injected.allowBillable(), true);
 		await injected.setAllowBillable(false);
 		assert.deepEqual(calls.config, [["web-search", "allowBillable", false]]);

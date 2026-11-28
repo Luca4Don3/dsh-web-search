@@ -9,6 +9,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import z from "@deepseek-ai/schemastery";
 import { type WebFetchProvider, type WebFetchRequest, type WebFetchResult, type WebSearchProvider, type WebSearchRequest, type WebSearchResult } from "@deepseek-ai/dsh-web";
+import type { AnnotatedSearchResult } from "../search/engine.js";
 import { createSearchEngine, clampResults, renderOutcome, type SearchOutcomeResult } from "../search/engine.js";
 import type { ProviderId } from "../search/contracts.js";
 import type { SearchEngine } from "../search/contracts.js";
@@ -101,5 +102,5 @@ export declare function createPlugin(dependencies?: {
 };
 /** 默认导出遵循官方宿主插件的命名导出约定。 */
 export declare function apply(ctx: Context, config?: DshConfig): void;
-export type { SearchOutcomeResult };
+export type { SearchOutcomeResult, AnnotatedSearchResult };
 export { clampResults, renderOutcome };

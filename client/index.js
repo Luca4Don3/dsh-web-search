@@ -39,6 +39,9 @@ window.__ModuleLoader__.load({
 			billingFailed: "计费开关保存失败，请重试",
 			loadFailed: "读取凭据状态失败，可尝试重新打开本页",
 			footnote: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索）。额度记账在内核完成，用尽后自动跳过密钥通道，其余匿名通道不受影响。",
+			budgetTitle: "本月额度",
+			budgetUsage: (spent, limit, remaining) => `已用 $${spent} / $${limit}，剩余 $${remaining}`,
+			budgetUnavailable: "本月额度暂时读不到（改用搜索结果里的通道提示）。",
 			tier: "lite · $4/1k",
 		};
 		const en = {
@@ -62,6 +65,9 @@ window.__ModuleLoader__.load({
 			billingFailed: "Could not save the billing switch; try again",
 			loadFailed: "Could not read the credential status; reopen this page",
 			footnote: "Exa Starter grants $10 per month (about 2,500 lite searches). The budget is tracked in the kernel and skipped once exhausted; other channels are unaffected.",
+			budgetTitle: "This month",
+			budgetUsage: (spent, limit, remaining) => `$${spent} of $${limit} used, $${remaining} left`,
+			budgetUnavailable: "Budget unavailable right now; the search result carries the channel note instead.",
 			tier: "lite · $4/1k",
 		};
 
@@ -81,6 +87,9 @@ window.__ModuleLoader__.load({
 .ws-exa-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-error)); }
 .ws-exa-status[data-tone="muted"] { color: var(--dsw-alias-label-tertiary); }
 .ws-exa-footnote { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-tertiary); }
+.ws-exa-budget { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.ws-exa-budget-title { color: var(--dsw-alias-label-tertiary); }
+.ws-exa-budget-value { font-weight: 600; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
 `;
 		function ensureStyles() {
 			if (typeof document === "undefined" || document.getElementById(PANEL_STYLE_ID) !== null) return;
@@ -119,6 +128,7 @@ window.__ModuleLoader__.load({
 				allowBillable: false,
 				status: null,
 				tone: "muted",
+				budget: undefined,
 			});
 			const patch = (next) => setState((current) => ({ ...current, ...next }));
 
@@ -135,8 +145,10 @@ window.__ModuleLoader__.load({
 				}
 				let allowBillable = false;
 				try { allowBillable = props.allowBillable() === true; } catch { allowBillable = false; }
-				patch({ phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable });
-			}, [props.describe, props.allowBillable, t]);
+				let budget;
+				try { budget = await props.budget(); } catch { budget = undefined; }
+				patch({ phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable, budget });
+			}, [props.describe, props.allowBillable, props.budget, t]);
 
 			React.useEffect(() => { void refresh(); }, [refresh]);
 
@@ -220,6 +232,15 @@ window.__ModuleLoader__.load({
 						role: state.tone === "error" ? "alert" : "status",
 					}, state.status),
 				),
+				state.budget === undefined ? null : h("div", { className: "ws-exa-budget" },
+					h("span", { className: "ws-exa-budget-title" }, t("budgetTitle")),
+					h("span", { className: "ws-exa-budget-value" },
+						t("budgetUsage")(
+							state.budget.spentUsd.toFixed(2),
+							state.budget.limitUsd.toFixed(0),
+							state.budget.remainingUsd.toFixed(2),
+						)),
+				),
 				h("p", { className: "ws-exa-footnote" }, t("footnote")),
 			);
 		}
@@ -243,6 +264,20 @@ window.__ModuleLoader__.load({
 					unset: () => typeof ctx.remote.credentials.unset === "function" ? ctx.remote.credentials.unset(REF) : Promise.reject(new Error("unset unavailable")),
 					allowBillable: () => form().getSnapshot().value?.allowBillable === true,
 					setAllowBillable: (value) => form().set("allowBillable", value),
+					// 额度快照由宿主只读路由提供；拿不到（例如 Electron 的 file:// 页面）就返回 undefined。
+					budget: async () => {
+						if (typeof fetch !== "function") return undefined;
+						let response;
+						// 拿不到就当作没有：Electron 的 file:// 页面、或宿主没挂 webServer 时都会走到这里。
+						try { response = await fetch("/web-search/exa-budget", { headers: { accept: "application/json" } }); } catch { return undefined; }
+						if (!response.ok) return undefined;
+						let value;
+						try { value = await response.json(); } catch { return undefined; }
+						if (!value || typeof value !== "object") return undefined;
+						const { limitUsd, spentUsd, remainingUsd } = value;
+						if (![limitUsd, spentUsd, remainingUsd].every((n) => typeof n === "number" && Number.isFinite(n))) return undefined;
+						return { limitUsd, spentUsd, remainingUsd };
+					},
 					log: (label, error) => console.error("[dsh-web-search]", label, error),
 				}),
 			}, ExaKeyPanel));
