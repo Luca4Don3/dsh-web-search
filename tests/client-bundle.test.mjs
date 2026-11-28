@@ -85,11 +85,12 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 	const bundle = loadBundle(await readFile(new URL("client/index.js", root), "utf8"));
 	const calls = { locale: [], slots: [], config: [] };
 	let registered;
+	let registeredComponent;
 	const services = {
 		locale: { register: (ns, dict) => { calls.locale.push([ns, dict]); } },
 		slots: {
 			inject: (name, register) => { calls.slots.push([name, register]); },
-			register: (definition) => { registered = definition; return { dispose() {} }; },
+			register: (definition, component) => { registered = definition; registeredComponent = component; return { dispose() {} }; },
 		},
 		remote: {},
 		"remote.credentials": {
@@ -113,7 +114,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale.length, 1);
 		assert.equal(calls.locale[0][0], "dsh-web-search.settings");
 		// 面板文案必须齐全，避免渲染出 undefined。
-		for (const key of ["keyLabel", "configured", "unset", "billingTitle", "billingHint", "save", "clear", "footnote", "budgetTitle", "budgetUnavailable"]) {
+		for (const key of ["title", "description", "keyLabel", "keyHint", "configured", "unset", "readonly", "billingTitle", "billingHint", "budgetTitle", "budgetTodayTitle", "budgetEmpty", "save", "clear", "clearCooldown", "saving", "saved", "cleared", "empty", "saveFailed", "clearFailed", "billingFailed", "loadFailed", "cooldownFailed", "footnote"]) {
 			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
 			assert.equal(typeof calls.locale[0][1].en[key], "string", key);
 		}
@@ -139,8 +140,35 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(injected.allowBillable(), true);
 		await injected.setAllowBillable(false);
 		assert.deepEqual(calls.config, [["web-search", "allowBillable", false]]);
+		// 结构沿用官方设置卡片的节奏：标题 / 说明 / 灰底字段面板 / 操作行 / 脚注。
+		const tree = renderPanel(registeredComponent, injected);
+		const classes = collectClasses(tree);
+		for (const expected of ["ws-section", "ws-title", "ws-desc", "ws-panel", "ws-field", "ws-row", "ws-actions", "ws-footnote"]) {
+			assert.ok(classes.has(expected), `缺少官方结构类：${expected}`);
+		}
 	} finally {
 		delete globalThis.window;
 		await mounted.dispose();
 	}
 });
+
+/** 把面板组件渲染成类名树；只模拟 React 的四个 hook。 */
+function renderPanel(component, injected) {
+	const tree = component({ t: (key) => (typeof key === "string" ? key : "…"), ...injected });
+	return tree;
+}
+
+/** 深度收集元素树里的 className。 */
+function collectClasses(node, out = new Set()) {
+	if (node === null || node === undefined) return out;
+	if (Array.isArray(node)) { for (const item of node) collectClasses(item, out); return out; }
+	if (typeof node === "object") {
+		const [type, props, ...children] = node.args ?? [];
+		if (props && typeof props.className === "string") out.add(props.className);
+		// 子节点是位置参数：先展开显式 children，再展开 args[2..]。
+		if (props?.children !== undefined) collectClasses(props.children, out);
+		collectClasses(children, out);
+		if (type === undefined) collectClasses(Object.values(node), out);
+	}
+	return out;
+}

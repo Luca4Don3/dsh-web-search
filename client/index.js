@@ -1,8 +1,10 @@
 /**
- * DSH 客户端半侧：在「插件 → dsh-web-search → 配置」里管理 Exa API Key 与计费开关。
+ * DSH 客户端半侧：在「插件 → dsh-websearch → 配置」里管理 Exa API Key、
+ * 计费开关、本月额度与冷却。
  *
- * 视觉沿用 DSH 官方插件页的构件（SettingsSecretField / Switch / Button / Tag），
- * 不自定义输入框与开关，保证与设置页一致的观感与交互。
+ * 视觉严格对齐 DSH 官方设置页（参考 dsh-client-ui-settings-web-search 的卡片）：
+ * 标题 14/500、说明 13 次级色、字段面板用 bg-module-platform 灰底 + 0.5px 分隔线、
+ * 提示 12 三级色；输入框、开关、按钮、标签全部来自官方 primitives，不自绘控件。
  * 密钥经 DSH 凭据域读写，客户端从不本地保存明文。
  */
 window.__ModuleLoader__.load({
@@ -16,7 +18,7 @@ window.__ModuleLoader__.load({
 		const NS = "dsh-web-search.settings";
 		const REF = "EXA_API_KEY";
 		const ENTRY = "web-search";
-		const PANEL_STYLE_ID = "dsh-web-search-panel-style";
+		const STYLE_ID = "dsh-web-search-panel-style";
 
 		const zh = {
 			title: "Exa 搜索",
@@ -28,8 +30,14 @@ window.__ModuleLoader__.load({
 			readonly: "凭据库不可写",
 			billingTitle: "启用计费通道",
 			billingHint: "关闭时只使用匿名通道；打开后，匿名通道全部失败才会使用上面的密钥。保存后立即生效。",
+			budgetTitle: "本月额度",
+			budgetUsage: (spent, limit, remaining) => `已用 $${spent} / $${limit}，剩余 $${remaining}`,
+			budgetTodayTitle: "今日额度",
+			budgetTodayUsage: (spent, limit) => `已用 $${spent} / $${limit}`,
+			budgetEmpty: "额度已用完，计费通道已停用；匿名通道不受影响。",
 			save: "保存密钥",
 			clear: "清除密钥",
+			clearCooldown: "清除冷却",
 			saving: "保存中…",
 			saved: "已保存",
 			cleared: "已清除",
@@ -38,18 +46,9 @@ window.__ModuleLoader__.load({
 			clearFailed: "清除失败，请稍后重试",
 			billingFailed: "计费开关保存失败，请重试",
 			loadFailed: "读取凭据状态失败，可尝试重新打开本页",
-			footnote: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索）。额度记账在内核完成，用尽后自动跳过密钥通道，其余匿名通道不受影响。",
-			budgetTitle: "本月额度",
-			budgetUsage: (spent, limit, remaining) => `已用 $${spent} / $${limit}，剩余 $${remaining}`,
-			budgetTodayTitle: "今日额度",
-			budgetTodayUsage: (spent, limit) => `已用 $${spent} / $${limit}`,
-			budgetUnavailable: "本月额度暂时读不到（改用搜索结果里的通道提示）。",
-			clearCooldown: "清除冷却",
 			cooldownCleared: (count) => (count > 0 ? `已清除 ${count} 个通道的冷却` : "当前没有处于冷却的通道"),
 			cooldownFailed: "清除冷却失败，请重试",
-			cooldownUnavailable: "当前环境不支持清除冷却",
-			budgetEmpty: "额度已用完，计费通道已停用；匿名通道不受影响。",
-			tier: "lite · $4/1k",
+			footnote: "Exa Starter 每月赠送 $10（约 2,500 次 lite 搜索），按日另设上限防止一次长冷却吃光整月额度。额度用尽后计费通道整条停用，其余匿名通道不受影响。",
 		};
 		const en = {
 			title: "Exa search",
@@ -61,8 +60,14 @@ window.__ModuleLoader__.load({
 			readonly: "Credential store is read-only",
 			billingTitle: "Allow billable channels",
 			billingHint: "When off, only anonymous channels run; when on, the key above is used after anonymous channels fail. Takes effect immediately.",
+			budgetTitle: "This month",
+			budgetUsage: (spent, limit, remaining) => `$${spent} of $${limit} used, $${remaining} left`,
+			budgetTodayTitle: "Today",
+			budgetTodayUsage: (spent, limit) => `$${spent} of $${limit} used`,
+			budgetEmpty: "Budget exhausted: billable channels are disabled. Anonymous channels still work.",
 			save: "Save key",
 			clear: "Clear key",
+			clearCooldown: "Clear cooldowns",
 			saving: "Saving…",
 			saved: "Saved",
 			cleared: "Cleared",
@@ -71,46 +76,40 @@ window.__ModuleLoader__.load({
 			clearFailed: "Clear failed; try again",
 			billingFailed: "Could not save the billing switch; try again",
 			loadFailed: "Could not read the credential status; reopen this page",
-			footnote: "Exa Starter grants $10 per month (about 2,500 lite searches). The budget is tracked in the kernel and skipped once exhausted; other channels are unaffected.",
-			budgetTitle: "This month",
-			budgetUsage: (spent, limit, remaining) => `$${spent} of $${limit} used, $${remaining} left`,
-			budgetTodayTitle: "Today",
-			budgetTodayUsage: (spent, limit) => `$${spent} of $${limit} used`,
-			budgetUnavailable: "Budget unavailable right now; the search result carries the channel note instead.",
-			clearCooldown: "Clear cooldowns",
 			cooldownCleared: (count) => (count > 0 ? `Cleared cooldowns for ${count} channel(s)` : "No channel is cooling down"),
 			cooldownFailed: "Could not clear cooldowns; try again",
-			cooldownUnavailable: "This environment cannot clear cooldowns",
-			budgetEmpty: "Budget exhausted: billable channels are disabled. Anonymous channels still work.",
-			tier: "lite · $4/1k",
+			footnote: "Exa Starter grants $10 per month (about 2,500 lite searches), with a separate daily cap so one long cooldown cannot spend the month at once. When the budget is gone the whole billable chain stops; anonymous channels are unaffected.",
 		};
 
-		/** 面板的自有布局样式：只负责间距与文字层级，构件本身由 primitives 提供。 */
+		/**
+		 * 尺寸与颜色逐条取自官方 WebSearchCard.module.css：
+		 * sectionTitle / field / panel / hint / link。只保留必要的布局，控件由 primitives 提供。
+		 */
 		const CSS = `
-.ws-exa-panel { display: flex; flex-direction: column; gap: 16px; }
-.ws-exa-head { display: flex; align-items: center; gap: 8px; }
-.ws-exa-title { font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
-.ws-exa-desc { margin: 0; font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }
-.ws-exa-toggle { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--dsw-alias-border-l2); }
-.ws-exa-toggle-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ws-exa-toggle-title { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
-.ws-exa-toggle-hint { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-tertiary); }
-.ws-exa-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ws-exa-status { font-size: 12px; line-height: 1.5; }
-.ws-exa-status[data-tone="ok"] { color: var(--dsw-alias-label-secondary); }
-.ws-exa-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-error)); }
-.ws-exa-status[data-tone="muted"] { color: var(--dsw-alias-label-tertiary); }
-.ws-exa-footnote { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-tertiary); }
-.ws-exa-budget { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
-.ws-exa-budget-title { color: var(--dsw-alias-label-tertiary); }
-.ws-exa-budget-value { font-weight: 600; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
-.ws-exa-budget-today { color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
-.ws-exa-warning { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-state-warn-label, var(--dsw-alias-label-secondary)); }
+.ws-section { display: flex; flex-direction: column; }
+.ws-title { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--dsw-alias-label-primary); }
+.ws-desc { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
+.ws-panel { display: flex; flex-direction: column; padding: 0 16px; margin-top: 16px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); }
+.ws-field { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
+.ws-panel > * + .ws-field { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.ws-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
+.ws-panel > * + .ws-row { border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.ws-label { font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--dsw-alias-label-primary); }
+.ws-value { font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; text-align: end; }
+.ws-value-dim { font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
+.ws-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }
+.ws-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.ws-status { font-size: 12px; line-height: 1.5; }
+.ws-status[data-tone="ok"] { color: var(--dsw-alias-label-secondary); }
+.ws-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-error)); }
+.ws-status[data-tone="muted"] { color: var(--dsw-alias-label-tertiary); }
+.ws-warning { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-warn-label, var(--dsw-alias-label-secondary)); }
+.ws-footnote { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }
 `;
 		function ensureStyles() {
-			if (typeof document === "undefined" || document.getElementById(PANEL_STYLE_ID) !== null) return;
+			if (typeof document === "undefined" || document.getElementById(STYLE_ID) !== null) return;
 			const style = document.createElement("style");
-			style.id = PANEL_STYLE_ID;
+			style.id = STYLE_ID;
 			style.textContent = CSS;
 			document.head.appendChild(style);
 		}
@@ -118,8 +117,8 @@ window.__ModuleLoader__.load({
 		/**
 		 * 归一化凭据视图。
 		 *
-		 * 远端 `credentials.describe` 的入参是 ref 数组、返回按 ref 建键的映射；
-		 * 这里同时容忍单条视图，避免旧宿主形态让面板整体报错。
+		 * 远端 describe 的入参是 ref 数组、返回按 ref 建键的映射；这里同时容忍
+		 * 单条视图，避免旧宿主形态让面板整体报错。
 		 */
 		function normalizeCredential(response, ref) {
 			if (!response || response.ok !== true) return undefined;
@@ -132,8 +131,8 @@ window.__ModuleLoader__.load({
 			return first ?? { configured: false, writable: true };
 		}
 
-		/** 凭据，发送走行内按钮，状态与错误都收敛在一行里。 */
-		function ExaKeyPanel(props) {
+		/** Exa 面板：官方设置页的分节 + 灰底字段面板 + 底部操作行。 */
+		function ExaPanel(props) {
 			const t = props.t;
 			ensureStyles();
 			const [state, setState] = React.useState({
@@ -195,18 +194,17 @@ window.__ModuleLoader__.load({
 				}
 			};
 			const onClearCooldown = async () => {
-				patch({ status: t("saving"), tone: "muted" });
+				patch({ phase: "saving", status: t("saving"), tone: "muted" });
 				let cleared;
 				try { cleared = await props.clearCooldowns(); } catch { cleared = undefined; }
 				if (cleared === undefined) {
-					patch({ status: t("cooldownFailed"), tone: "error" });
+					patch({ phase: "ready", status: t("cooldownFailed"), tone: "error" });
 					return;
 				}
-				patch({ status: t("cooldownCleared")(cleared), tone: cleared > 0 ? "ok" : "muted" });
+				patch({ phase: "ready", status: t("cooldownCleared")(cleared), tone: cleared > 0 ? "ok" : "muted" });
 			};
-
 			const onToggleBilling = async (next) => {
-				// 开关立即落盘：与官方设置页的开关一致，不额外要求点保存。
+				// 开关即时落盘：与官方设置页的开关一致，不额外要求点保存。
 				patch({ allowBillable: next, status: null, tone: "muted" });
 				try {
 					const saved = await props.setAllowBillable(next);
@@ -217,73 +215,70 @@ window.__ModuleLoader__.load({
 			};
 
 			const stateLabel = state.phase === "loading" ? t("configured") : state.configured ? t("configured") : t("unset");
+			const budget = state.budget;
+			const budgetEmpty = budget !== undefined && (budget.remainingUsd <= 0 || (typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0 && budget.spentTodayUsd >= budget.dailyLimitUsd));
 
-			return h("div", { className: "ws-exa-panel" },
-				h("div", { className: "ws-exa-head" },
-					h("span", { className: "ws-exa-title" }, t("title")),
-					h(primitives.Tag, { tone: "outline" }, t("tier")),
-				),
-				h("p", { className: "ws-exa-desc" }, t("description")),
-				h(primitives.SettingsSecretField, {
-					id: "dsh-web-search-exa-key",
-					label: t("keyLabel"),
-					hint: locked ? t("readonly") : t("keyHint"),
-					text: state.draft,
-					disabled: busy || locked,
-					configured: state.configured,
-					stateLabel,
-					onEdit: (text) => patch({ draft: text, status: null, tone: "muted" }),
-				}),
-				h("div", { className: "ws-exa-toggle" },
-					h("div", { className: "ws-exa-toggle-text" },
-						h("span", { className: "ws-exa-toggle-title" }, t("billingTitle")),
-						h("p", { className: "ws-exa-toggle-hint" }, t("billingHint")),
+			return h("section", { className: "ws-section" },
+				h("h4", { className: "ws-title" }, t("title")),
+				h("p", { className: "ws-desc" }, t("description")),
+				h("div", { className: "ws-panel" },
+					h("div", { className: "ws-field" },
+						h(primitives.SettingsSecretField, {
+							id: "web-search-exa-key",
+							label: t("keyLabel"),
+							hint: locked ? t("readonly") : t("keyHint"),
+							text: state.draft,
+							disabled: busy || locked,
+							configured: state.configured,
+							stateLabel,
+							onEdit: (text) => patch({ draft: text, status: null, tone: "muted" }),
+						}),
 					),
-					h(primitives.Switch, {
-						checked: state.allowBillable,
-						disabled: busy,
-						label: t("billingTitle"),
-						onChange: onToggleBilling,
-					}),
+					h("div", { className: "ws-row" },
+						h("div", { className: "ws-field", style: { padding: 0 } },
+							h("span", { className: "ws-label" }, t("billingTitle")),
+							h("p", { className: "ws-hint" }, t("billingHint")),
+						),
+						h(primitives.Switch, {
+							checked: state.allowBillable,
+							disabled: busy,
+							label: t("billingTitle"),
+							onChange: onToggleBilling,
+						}),
+					),
+					budget === undefined ? null : h("div", { className: "ws-row" },
+						h("span", { className: "ws-label" }, t("budgetTitle")),
+						h("div", { style: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 } },
+							h("span", { className: "ws-value" }, t("budgetUsage")(
+								budget.spentUsd.toFixed(2),
+								budget.limitUsd.toFixed(0),
+								budget.remainingUsd.toFixed(2),
+							)),
+							typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0
+								? h("span", { className: "ws-value-dim" }, t("budgetTodayTitle") + " " + t("budgetTodayUsage")(
+									budget.spentTodayUsd.toFixed(2),
+									budget.dailyLimitUsd.toFixed(2),
+								))
+								: null,
+						),
+					),
 				),
-				h("div", { className: "ws-exa-actions" },
+				budgetEmpty ? h("p", { className: "ws-warning", role: "status" }, t("budgetEmpty")) : null,
+				h("div", { className: "ws-actions" },
 					h(primitives.Button, { disabled: !canSave, onClick: onSave }, busy ? t("saving") : t("save")),
 					h(primitives.Button, {
 						variant: "outline",
 						disabled: busy || locked || !state.configured,
 						onClick: onClear,
 					}, t("clear")),
-					h(primitives.Button, {
-						variant: "outline",
-						disabled: busy,
-						onClick: onClearCooldown,
-					}, t("clearCooldown")),
+					h(primitives.Button, { variant: "outline", disabled: busy, onClick: onClearCooldown }, t("clearCooldown")),
 					state.status === null ? null : h("span", {
-						className: "ws-exa-status",
+						className: "ws-status",
 						"data-tone": state.tone,
 						role: state.tone === "error" ? "alert" : "status",
 					}, state.status),
 				),
-				state.budget === undefined ? null : h("div", { className: "ws-exa-budget" },
-					h("span", { className: "ws-exa-budget-title" }, t("budgetTitle")),
-					h("span", { className: "ws-exa-budget-value" },
-						t("budgetUsage")(
-							state.budget.spentUsd.toFixed(2),
-							state.budget.limitUsd.toFixed(0),
-							state.budget.remainingUsd.toFixed(2),
-						)),
-					typeof state.budget.dailyLimitUsd === "number" && state.budget.dailyLimitUsd > 0
-						? h("span", { className: "ws-exa-budget-today" },
-							t("budgetTodayTitle") + " " + t("budgetTodayUsage")(
-								state.budget.spentTodayUsd.toFixed(2),
-								state.budget.dailyLimitUsd.toFixed(2),
-							))
-						: null,
-				),
-				state.budget !== undefined && (state.budget.remainingUsd <= 0 || (typeof state.budget.dailyLimitUsd === "number" && state.budget.dailyLimitUsd > 0 && state.budget.spentTodayUsd >= state.budget.dailyLimitUsd))
-					? h("p", { className: "ws-exa-warning", role: "status" }, t("budgetEmpty"))
-					: null,
-				h("p", { className: "ws-exa-footnote" }, t("footnote")),
+				h("p", { className: "ws-footnote" }, t("footnote")),
 			);
 		}
 
@@ -310,7 +305,6 @@ window.__ModuleLoader__.load({
 					budget: async () => {
 						if (typeof fetch !== "function") return undefined;
 						let response;
-						// 拿不到就当作没有：Electron 的 file:// 页面、或宿主没挂 webServer 时都会走到这里。
 						try { response = await fetch("/web-search/exa-budget", { headers: { accept: "application/json" } }); } catch { return undefined; }
 						if (!response.ok) return undefined;
 						let value;
@@ -326,7 +320,7 @@ window.__ModuleLoader__.load({
 							...(typeof value.spentTodayUsd === "number" ? { spentTodayUsd: value.spentTodayUsd } : {}),
 						};
 					},
-					// 清除冷却同样只走宿主路由；拿不到就返回 undefined，面板据此报「不支持」。
+					// 清除冷却同样只走宿主路由；拿不到就返回 undefined，面板据此报「失败」。
 					clearCooldowns: async () => {
 						if (typeof fetch !== "function") return undefined;
 						let response;
@@ -338,7 +332,7 @@ window.__ModuleLoader__.load({
 					},
 					log: (label, error) => console.error("[dsh-web-search]", label, error),
 				}),
-			}, ExaKeyPanel));
+			}, ExaPanel));
 		}
 
 		exports.apply = apply;
