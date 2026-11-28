@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.7.5-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.7.6-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
