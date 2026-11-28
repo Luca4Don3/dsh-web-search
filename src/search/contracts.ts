@@ -57,6 +57,13 @@ export interface SearchOptions {
    * 置 true 则退化为「账本一空，整条计费链停用」。
    */
   readonly billableRequiresBudget?: boolean;
+  /**
+   * 匿名通道同时进行的请求数；1 表示严格串行（默认）。
+   *
+   * 大于 1 时匿名阶段改为并发探测：先并发起跑若干个，第一个成功即胜出并取消其余。
+   * 计费阶段永远串行，且必须等匿名阶段彻底失败后才开始。
+   */
+  readonly anonymousConcurrency?: number;
   /** 自建 SearXNG 的根地址；未配置时该提供方不参与路由。 */
   readonly searxngBaseUrl?: string;
 }
