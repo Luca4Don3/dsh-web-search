@@ -1,6 +1,14 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![DSH 插件](https://img.shields.io/badge/DSH-%E6%8F%92%E4%BB%B6-blue.svg)](#安装)
+[![CI](https://img.shields.io/github/actions/workflow/status/Luca4Don3/dsh-web-search/ci.yml?label=CI&logo=github&logoColor=white)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml)
+
+[![version](https://img.shields.io/github/v/tag/Luca4Don3/dsh-web-search?label=version&sort=semver&color=blue)](https://github.com/Luca4Don3/dsh-web-search/tags)
+
+[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](package.json)
+
+[![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
