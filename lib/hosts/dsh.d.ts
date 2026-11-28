@@ -38,6 +38,8 @@ export interface DshConfig {
     exaDailyBudgetUsd?: number;
     billableRequiresBudget?: boolean;
     anonymousConcurrency?: number;
+    anonymousHedge?: boolean;
+    anonymousHedgeDelayMs?: number;
     timeoutMs?: number;
     totalTimeoutMs?: number;
     maxResponseBytes?: number;

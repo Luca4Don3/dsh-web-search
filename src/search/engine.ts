@@ -126,7 +126,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.6.5";
+const USER_AGENT = "dsh-web-search/0.6.6";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -243,7 +243,11 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 		exaMonthlyBudgetUsd: options.exaMonthlyBudgetUsd ?? DEFAULT_EXA_MONTHLY_USD,
 		exaDailyBudgetUsd: options.exaDailyBudgetUsd ?? DEFAULT_EXA_DAILY_USD,
 		billableRequiresBudget: options.billableRequiresBudget ?? false,
-		anonymousConcurrency: int(options.anonymousConcurrency, 1, 1, 16, "anonymousConcurrency"),
+		anonymousConcurrency: int(options.anonymousConcurrency, 3, 1, 16, "anonymousConcurrency"),
+		anonymousHedge: options.anonymousHedge !== false,
+		...(options.anonymousHedgeDelayMs === undefined
+			? {}
+			: { anonymousHedgeDelayMs: int(options.anonymousHedgeDelayMs, 800, 0, 60_000, "anonymousHedgeDelayMs") }),
 	};
 }
 
@@ -377,6 +381,34 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		}
 	}
 	/** Exa 月度赠金额度：达到上限后跳过密钥通道，避免把免费额度用穿。 */
+	/**
+	 * 每个后端的近期成功延迟样本（毫秒）与对冲延迟。
+	 *
+	 * 有机器的真实分布，就不必给对冲延迟拍一个魔法数：样本足够时用 p95，
+	 * 样本不足时退回一个保守默认值。样本只留在内存，重启后重新积累。
+	 */
+	const latencySamples = new Map<string, number[]>();
+	const HEDGE_MIN_SAMPLES = 5;
+	const HEDGE_DEFAULT_MS = 800;
+	const HEDGE_SAMPLE_LIMIT = 32;
+	function recordLatency(backend: string, elapsedMs: number): void {
+		if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return;
+		const list = latencySamples.get(backend) ?? [];
+		list.push(elapsedMs);
+		if (list.length > HEDGE_SAMPLE_LIMIT) list.shift();
+		latencySamples.set(backend, list);
+	}
+	function hedgeDelayFor(backend: string): number {
+		const fixed = settings.anonymousHedgeDelayMs;
+		if (typeof fixed === "number" && fixed > 0) return fixed;
+		const list = latencySamples.get(backend);
+		if (list === undefined || list.length < HEDGE_MIN_SAMPLES) return HEDGE_DEFAULT_MS;
+		const sorted = [...list].sort((left, right) => left - right);
+		// 取 p95：宁可等久一点也不要频繁复制请求。
+		const index = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
+		return Math.min(5_000, Math.max(100, Math.round(sorted[index]!)));
+	}
+
 	const exaBudget = settings.stateDirectory === undefined
 		? undefined
 		: createExaBudget({
@@ -798,54 +830,83 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				const phase = new AbortController();
 				const forward = (): void => phase.abort();
 				controller.signal.addEventListener("abort", forward, { once: true });
-				const concurrency = Math.max(1, Math.min(settings.anonymousConcurrency ?? 3, steps.length));
+				const cap = Math.max(1, Math.min(settings.anonymousConcurrency ?? 3, steps.length));
+				const hedge = settings.anonymousHedge === true;
 				let next = 0;
 				let inflight = 0;
 				let attempts = 0;
 				let finished = false;
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				const clearTimer = (): void => {
+					if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+				};
 				try {
 					return await new Promise((resolve) => {
+						const finish = (winner?: { step: RouteStep; result: { text: string; sources: SearchSource[]; attempts: number } }): void => {
+							if (finished) return;
+							finished = true;
+							clearTimer();
+							// 胜者已定或全部失败：取消仍在途的副本，别让它们继续占用时延与额度。
+							phase.abort();
+							resolve({ ...(winner === undefined ? {} : { winner }), attempts });
+						};
+						const armHedge = (backend: string): void => {
+							clearTimer();
+							if (!hedge || finished || budget.exhausted || next >= steps.length || inflight >= cap) return;
+							// 剩余预算不够让副本跑到返回时，对冲只会白白多花一次请求。
+							const delay = hedgeDelayFor(backend);
+							if (budget.remainingMs() <= delay * 2) return;
+							// 只保留一个待触发的对冲：慢的那一条到点才复制，快速失败走补位而不用等。
+							timer = setTimeout(() => { timer = undefined; pump(); }, delay);
+						};
 						const pump = (): void => {
-							while (finished !== true && inflight < concurrency && next < steps.length) {
-								const step = steps[next]!;
-								next += 1;
-								inflight += 1;
-								void searchOnce(step, { query, maxResults }, budget, phase.signal, controller, secrets).then(
-									(result) => {
-										inflight -= 1;
-										attempts += result.attempts;
-										if (finished) return;
-										finished = true;
-										// 胜者已定：立刻取消其余在途请求，避免它们继续占额度与时延。
-										phase.abort();
-										resolve({ winner: { step, result }, attempts });
-									},
-									(error: unknown) => {
-										inflight -= 1;
-										if (finished) return;
-										if (isAborted(phase.signal) || isAborted(controller.signal)) {
-											// 取消不再补位：等在途全部结束后收口，绝不悬挂。
-											if (inflight === 0) { finished = true; resolve({ attempts }); }
-											return;
-										}
-										// 单个通道失败不影响其他通道：记录后立即补位。
-										attempts += error instanceof BackendError ? ((error as BackendError & { attempts?: number }).attempts ?? 0) : 0;
-										failures.push({
-											label: stepLabel(step),
-											kind: error instanceof BackendError ? error.kind : "unknown",
-											message: clipDiagnostic(redactSecrets(error instanceof BackendError ? error.message : "未知错误", secrets)),
-											...(error instanceof BackendError && error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
-										});
-										if (budget.exhausted) { finished = true; resolve({ attempts }); return; }
-										if (next < steps.length) pump();
-										else if (inflight === 0) { finished = true; resolve({ attempts }); }
-									},
-								);
+							if (finished) return;
+							// 总预算已耗尽：立刻收口，绝不再起新通道（含对冲副本）。
+							if (budget.exhausted) { finish(undefined); return; }
+							if (inflight >= cap || next >= steps.length) {
+								if (inflight === 0 && next >= steps.length) finish(undefined);
+								return;
 							}
+							const step = steps[next]!;
+							next += 1;
+							inflight += 1;
+							const startedAt = nowMs();
+							void searchOnce(step, { query, maxResults }, budget, phase.signal, controller, secrets).then(
+								(result) => {
+									inflight -= 1;
+									attempts += result.attempts;
+									recordLatency(step.backend, nowMs() - startedAt);
+									if (finished) return;
+									finish({ step, result });
+								},
+								(error: unknown) => {
+									inflight -= 1;
+									if (finished) return;
+									if (isAborted(phase.signal) || isAborted(controller.signal)) {
+										// 取消不再补位：等在途全部结束后收口，绝不悬挂。
+										if (inflight === 0) finish(undefined);
+										return;
+									}
+									// 单个通道失败不影响其他通道：记录后立刻补位（快速失败不需要等对冲）。
+									attempts += error instanceof BackendError ? ((error as BackendError & { attempts?: number }).attempts ?? 0) : 0;
+									failures.push({
+										label: stepLabel(step),
+										kind: error instanceof BackendError ? error.kind : "unknown",
+										message: clipDiagnostic(redactSecrets(error instanceof BackendError ? error.message : "未知错误", secrets)),
+										...(error instanceof BackendError && error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
+									});
+									if (budget.exhausted) { finish(undefined); return; }
+									pump();
+								},
+							);
+							armHedge(step.backend);
+							// 串行模式（hedge=false 且 cap=1）不需要再起第二条。
+							if (!hedge && cap === 1) return;
 						};
 						pump();
 					});
 				} finally {
+					clearTimer();
 					controller.signal.removeEventListener("abort", forward);
 				}
 			};
@@ -853,7 +914,9 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			const billableSteps = candidates.filter((candidate) => candidate.channel === "key");
 			const prefetched = new Map<string, { text: string; sources: SearchSource[]; attempts: number }>();
 			let order: RouteStep[];
-			if (anonymousSteps.length > 1 && (settings.anonymousConcurrency ?? 1) > 1) {
+			// 单品候选或显式串行时不进入对冲路径，保持既有逐一尝试的语义。
+			const hedged = anonymousSteps.length > 1 && (settings.anonymousHedge === true || (settings.anonymousConcurrency ?? 3) > 1);
+			if (hedged) {
 				const race = await raceAnonymous(anonymousSteps);
 				attempts += race.attempts;
 				// 并发阶段同样受总预算约束：耗尽时按超时语义结束，不进入计费阶段。

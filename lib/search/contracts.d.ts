@@ -52,12 +52,21 @@ export interface SearchOptions {
      */
     readonly billableRequiresBudget?: boolean;
     /**
-     * 匿名通道同时进行的请求数；1 表示严格串行（默认）。
+     * 匿名阶段的最大在途请求数（含对冲出来的副本）；1 表示严格串行。
      *
-     * 大于 1 时匿名阶段改为并发探测：先并发起跑若干个，第一个成功即胜出并取消其余。
+     * 只有在 {@link anonymousHedge} 打开或通道失败补位时才会超过 1；
      * 计费阶段永远串行，且必须等匿名阶段彻底失败后才开始。
      */
     readonly anonymousConcurrency?: number;
+    /**
+     * 是否启用对冲式并发（默认 true）。
+     *
+     * 先起跑一条通道；若它在「对冲延迟」内没有返回，再复制一条到下一个候选，
+     * 先到者胜出并取消其余。失败会立即补位，因此快速失败仍是逐个尝试。
+     */
+    readonly anonymousHedge?: boolean;
+    /** 固定对冲延迟（毫秒）；未设置时使用该后端近期成功延迟的 p95。 */
+    readonly anonymousHedgeDelayMs?: number;
     /** 自建 SearXNG 的根地址；未配置时该提供方不参与路由。 */
     readonly searxngBaseUrl?: string;
 }

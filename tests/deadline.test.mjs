@@ -49,7 +49,8 @@ test("429 与 500 正文超限优先于 HTTP 分类，既不重试也不冷却",
 test("单调总期限覆盖多个通道，忽略 signal 的 fetch、正文与 key resolver 均及时停止", async () => {
   let calls = 0;
   const started = Date.now();
-  const slow = core.createSearchEngine({ timeoutMs: 45, retries: 0 }, { fetch: async () => { calls++; await delay(20); return new Response("offline", { status: 503 }); } });
+  // 这条用例验证的是「期限到了就别再起候选」的串行语义，因此显式关掉对冲。
+  const slow = core.createSearchEngine({ timeoutMs: 45, retries: 0, anonymousHedge: false }, { fetch: async () => { calls++; await delay(20); return new Response("offline", { status: 503 }); } });
   await assert.rejects(slow.search({ query: "全链期限" }), (error) => error.code === "TIMEOUT");
   assert.ok(Date.now() - started < 250);
   assert.ok(calls < 5, "共享期限耗尽后不得继续调用候选");
