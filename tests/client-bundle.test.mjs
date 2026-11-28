@@ -104,7 +104,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 			unset: async (ref) => { calls.unset = ref; },
 		},
 		configForms: { get: (id) => ({
-			getSnapshot: () => ({ value: { allowBillable: true } }),
+			getSnapshot: () => ({ value: { allowBillable: true, debugTiming: false } }),
 			set: (key, value) => { calls.config.push([id, key, value]); return true; },
 		}) },
 	};
@@ -142,8 +142,11 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		// 额度读取失败（无该路由）必须返回 undefined，而不是抛错或显示 0。
 		assert.equal(await injected.budget(), undefined);
 		assert.equal(injected.allowBillable(), true);
+		// 调试日志是可选开关：默认关，能读也能写。
+		assert.equal(injected.debugTiming(), false);
+		await injected.setDebugTiming(true);
 		await injected.setAllowBillable(false);
-		assert.deepEqual(calls.config, [["web-search", "allowBillable", false]]);
+		assert.deepEqual(calls.config, [["web-search", "debugTiming", true], ["web-search", "allowBillable", false]]);
 		// 结构沿用官方设置卡片的节奏：标题 / 说明 / 灰底字段面板 / 操作行 / 脚注。
 		const tree = renderPanel(registeredComponent, injected);
 		const classes = collectClasses(tree);

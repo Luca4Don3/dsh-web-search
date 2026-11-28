@@ -68,8 +68,8 @@ export const Config: z<any, any> = z.object({
 	exaDailyBudgetUsd: z.number().min(0).max(10_000).default(1),
 	/** 账本余额为 0 时是否连其他计费后端一并停用（默认关闭：按各自额度过滤）。 */
 	billableRequiresBudget: z.boolean().default(false),
-	/** 把每次通道尝试的耗时写进宿主日志，用于排查「为什么这次搜索这么慢」。 */
-	debugTiming: z.boolean().default(false),
+	// volatile：插件页的「调试日志」开关直接写这个字段，无需改 YAML 或重启。
+	debugTiming: z.boolean().default(false).volatile(),
 	/** 匿名阶段的最大在途请求数（含对冲副本）；1 为严格串行。 */
 	anonymousConcurrency: z.number().step(1).min(1).max(16).default(3),
 	/** 是否启用对冲式并发：慢通道到点才复制一条，先返回者胜出。 */
@@ -501,62 +501,56 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			logRegistered(ctx);
 			warnIfNotSelected(ctx, web);
 			// 插件页要显示「本月已用 / 剩余」，而额度快照只存在于宿主进程里。
-			// 宿主提供 webServer 时挂一个只读路由；Electron 用 file:// 加载页面，
-			// 没有该服务，此时面板会自动隐藏这一行。
-			ctx.effect(() => {
+			// webServer 可能晚于本插件挂载，因此用 ctx.inject 等服务就绪再注册；
+			// 没有该服务的部署（例如 Electron 的 file:// 页面）不会注册，面板自动隐藏。
+			// 测试用的上下文替身没有 inject：那种场景不需要路由，直接跳过。
+			const inject = (ctx as { inject?: (deps: string[], fn: (inner: typeof ctx) => void) => unknown }).inject;
+			if (typeof inject !== "function") return;
+			ctx.inject(["webServer"], (webCtx) => {
 				type ResponseLike = { statusCode?: number; setHeader?: (name: string, value: string) => void; end?: (body: string) => void };
 				type RouteLike =
 					| { kind: "exact"; path: string; resource: () => Response | Promise<Response> }
 					| { kind: "exact"; path: string; handler: (request: { method?: string }, response: ResponseLike) => void };
-				const server = (ctx as { get?: (name: string) => unknown }).get?.("webServer") as {
-					register?: (route: RouteLike) => () => void;
-				} | undefined;
-				if (server === undefined || typeof server.register !== "function") return () => {};
-				const engineLike = engine as Partial<DetailedSearchEngine>;
+				const server = webCtx.get("webServer") as { register: (route: RouteLike) => () => void } | undefined;
+				if (server === undefined || typeof server.register !== "function") return;
+				const register = server.register.bind(server);
 				const json = (value: unknown, status = 200): Response => new Response(JSON.stringify(value), {
 					status,
 					headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 				});
-				const disposeBudget = server.register({
-					kind: "exact",
-					path: "/web-search/exa-budget",
-					resource: () => json(engineLike.exaBudgetInfo?.() ?? null),
-				});
+				const engineLike = engine as Partial<DetailedSearchEngine>;
+				webCtx.effect(
+					() => register({ kind: "exact", path: "/web-search/exa-budget", resource: () => json(engineLike.exaBudgetInfo?.() ?? null) }),
+					"web-search: budget route",
+				);
 				// 清除冷却必须允许 POST：resource 只接 GET/HEAD，这里用 handler。
-				const disposeClear = server.register({
-					kind: "exact",
-					path: "/web-search/clear-cooldown",
-					handler: (request: { method?: string }, response: { statusCode?: number; setHeader?: (name: string, value: string) => void; end?: (body: string) => void }) => {
-						if (request.method !== "POST") {
-							response.statusCode = 405;
-							response.setHeader?.("allow", "POST");
-							response.end?.("");
-							return;
-						}
-						response.setHeader?.("content-type", "application/json; charset=utf-8");
-						response.setHeader?.("cache-control", "no-store");
-						// 只在宿主提供清冷却能力时调用；能力缺失按 0 条处理，不报错。
-						const clear = (engine as Partial<DetailedSearchEngine>).clearCooldowns;
-						if (typeof clear !== "function") {
-							response.end?.(JSON.stringify({ cleared: 0 }));
-							return;
-						}
-						void clear.call(engine).then(
-							(cleared) => response.end?.(JSON.stringify({ cleared })),
-							() => { response.statusCode = 500; response.end?.(JSON.stringify({ cleared: 0 })); },
-						);
-					},
-				});
-				return () => {
-					for (const dispose of [disposeBudget, disposeClear]) {
-						try {
-							dispose?.();
-						} catch {
-							// 路由已被宿主回收时不重复报错。
-						}
-					}
-				};
-			}, "web-search.budget-route");
+				webCtx.effect(
+					() => register({
+						kind: "exact",
+						path: "/web-search/clear-cooldown",
+						handler: (request, response) => {
+							if (request.method !== "POST") {
+								response.statusCode = 405;
+								response.setHeader?.("allow", "POST");
+								response.end?.("");
+								return;
+							}
+							response.setHeader?.("content-type", "application/json; charset=utf-8");
+							response.setHeader?.("cache-control", "no-store");
+							const clear = (engine as Partial<DetailedSearchEngine>).clearCooldowns;
+							if (typeof clear !== "function") {
+								response.end?.(JSON.stringify({ cleared: 0 }));
+								return;
+							}
+							void clear.call(engine).then(
+								(cleared) => response.end?.(JSON.stringify({ cleared })),
+								() => { response.statusCode = 500; response.end?.(JSON.stringify({ cleared: 0 })); },
+							);
+						},
+					}),
+					"web-search: cooldown route",
+				);
+			});
 			ctx.effect(() => async () => {
 				unregisterSearch?.();
 				unregisterFetch?.();

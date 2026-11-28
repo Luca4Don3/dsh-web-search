@@ -28,6 +28,8 @@ window.__ModuleLoader__.load({
 			configured: "已配置",
 			unset: "未配置",
 			readonly: "凭据库不可写",
+			debugTitle: "调试日志",
+			debugHint: "把每次通道尝试的耗时写进宿主日志，用于排查「这次搜索为什么慢」。",
 			billingTitle: "启用计费通道",
 			billingHint: "关闭时只使用匿名通道；打开后，匿名通道全部失败才会使用上面的密钥。保存后立即生效。",
 			budgetTitle: "本月额度",
@@ -58,6 +60,8 @@ window.__ModuleLoader__.load({
 			configured: "Configured",
 			unset: "Not configured",
 			readonly: "Credential store is read-only",
+			debugTitle: "Debug timing",
+			debugHint: "Write one line per channel attempt to the host log, to find out why a search was slow.",
 			billingTitle: "Allow billable channels",
 			billingHint: "When off, only anonymous channels run; when on, the key above is used after anonymous channels fail. Takes effect immediately.",
 			budgetTitle: "This month",
@@ -147,6 +151,7 @@ window.__ModuleLoader__.load({
 				writable: true,
 				draft: "",
 				allowBillable: false,
+				debugTiming: false,
 				status: null,
 				tone: "muted",
 				budget: undefined,
@@ -166,10 +171,12 @@ window.__ModuleLoader__.load({
 				}
 				let allowBillable = false;
 				try { allowBillable = props.allowBillable() === true; } catch { allowBillable = false; }
+				let debugTiming = false;
+				try { debugTiming = props.debugTiming() === true; } catch { debugTiming = false; }
 				let budget;
 				try { budget = await props.budget(); } catch { budget = undefined; }
-				patch({ phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable, budget });
-			}, [props.describe, props.allowBillable, props.budget, t]);
+				patch({ phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable, debugTiming, budget });
+			}, [props.describe, props.allowBillable, props.debugTiming, props.budget, t]);
 
 			React.useEffect(() => { void refresh(); }, [refresh]);
 
@@ -209,6 +216,16 @@ window.__ModuleLoader__.load({
 				}
 				patch({ phase: "ready", status: t("cooldownCleared")(cleared), tone: cleared > 0 ? "ok" : "muted" });
 			};
+			const onToggleDebug = async (next) => {
+				patch({ debugTiming: next });
+				try {
+					const saved = await props.setDebugTiming(next);
+					if (saved === false) throw new Error("not saved");
+				} catch {
+					patch({ debugTiming: !next, status: t("billingFailed"), tone: "error" });
+				}
+			};
+
 			const onToggleBilling = async (next) => {
 				// 开关即时落盘：与官方设置页的开关一致，不额外要求点保存。
 				patch({ allowBillable: next, status: null, tone: "muted" });
@@ -253,6 +270,18 @@ window.__ModuleLoader__.load({
 						}),
 					),
 					// 额度与凭据字段同构：标签在上、数值在下，靠标签行而非对齐方式区分层级。
+					h("div", { className: "ws-row" },
+						h("div", { className: "ws-field", style: { padding: 0 } },
+							h("span", { className: "ws-label" }, t("debugTitle")),
+							h("p", { className: "ws-hint" }, t("debugHint")),
+						),
+						h(primitives.Switch, {
+							checked: state.debugTiming,
+							disabled: busy,
+							label: t("debugTitle"),
+							onChange: onToggleDebug,
+						}),
+					),
 					budget === undefined ? null : h("div", { className: "ws-field" },
 						h("span", { className: "ws-label" }, t("budgetTitle")),
 						h("div", { className: "ws-metric" },
@@ -307,6 +336,8 @@ window.__ModuleLoader__.load({
 					unset: () => typeof ctx.remote.credentials.unset === "function" ? ctx.remote.credentials.unset(REF) : Promise.reject(new Error("unset unavailable")),
 					allowBillable: () => form().getSnapshot().value?.allowBillable === true,
 					setAllowBillable: (value) => form().set("allowBillable", value),
+					debugTiming: () => form().getSnapshot().value?.debugTiming === true,
+					setDebugTiming: (value) => form().set("debugTiming", value),
 					// 额度快照由宿主只读路由提供；拿不到（例如 Electron 的 file:// 页面）就返回 undefined。
 					budget: async () => {
 						if (typeof fetch !== "function") return undefined;
