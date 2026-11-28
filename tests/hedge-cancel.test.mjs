@@ -30,7 +30,9 @@ async function withEngine(options, deps, run) {
 test("胜出后落选通道的请求会被 abort，而不是跑完", async () => {
 	const aborted = [];
 	const completed = [];
+	const events = [];
 	await withEngine({ anonymousHedgeDelayMs: 30 }, {
+		onTiming: (event) => events.push(event),
 		fetch: async (input, init) => {
 			const url = String(input?.url ?? input);
 			const signal = init?.signal;
@@ -55,6 +57,9 @@ test("胜出后落选通道的请求会被 abort，而不是跑完", async () =>
 		await sleep(120);
 		assert.ok(aborted.length > 0, "落选通道没有被取消");
 		assert.equal(completed.length, 0, "落选通道仍然跑完了");
+		// 诊断日志要能区分「被取消」与「真失败」。
+		const kinds = events.filter((event) => event.phase === "error").map((event) => event.kind);
+		assert.ok(kinds.includes("aborted"), `未标记 aborted：${JSON.stringify(kinds)}`);
 	});
 });
 
