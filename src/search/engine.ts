@@ -128,7 +128,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.7.1";
+const USER_AGENT = "dsh-web-search/0.7.2";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -938,7 +938,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			const prefetched = new Map<string, { text: string; sources: SearchSource[]; attempts: number }>();
 			let order: RouteStep[];
 			// 单品候选或显式串行时不进入对冲路径，保持既有逐一尝试的语义。
-			const hedged = anonymousSteps.length > 1 && (settings.anonymousHedge === true || (settings.anonymousConcurrency ?? 3) > 1);
+			// 开关只看 anonymousHedge：并发上限只是封顶，不能反过来替用户打开并发。
+			const hedged = anonymousSteps.length > 1 && settings.anonymousHedge === true;
 			if (hedged) {
 				const race = await raceAnonymous(anonymousSteps);
 				attempts += race.attempts;

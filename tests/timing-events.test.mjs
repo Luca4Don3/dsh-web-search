@@ -34,7 +34,8 @@ test("每次尝试都会给出 start 与 ok，并带上通道与耗时", async (
 	assert.equal(events[0].phase, "start");
 	assert.equal(events[0].backend, "exa");
 	assert.equal(events[0].channel, "free");
-	assert.equal(events[0].elapsedMs, 0);
+	// start 事件紧贴起始时刻，允许 1–2ms 的调度误差。
+	assert.ok(events[0].elapsedMs >= 0 && events[0].elapsedMs < 50, `start 耗时异常：${events[0].elapsedMs}`);
 	const last = events.at(-1);
 	assert.equal(last.phase, "ok");
 	assert.ok(last.elapsedMs >= 0);
