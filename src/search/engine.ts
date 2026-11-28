@@ -128,7 +128,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.7.6";
+const USER_AGENT = "dsh-web-search/0.7.7";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -393,7 +393,11 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	let runStartedAt = 0;
 	const latencySamples = new Map<string, number[]>();
 	const HEDGE_MIN_SAMPLES = 5;
-	const HEDGE_DEFAULT_MS = 800;
+	// 实测 exa 匿名通道常在 1.0–2.0 秒返回，800ms 就开始复制几乎每次都白发一条请求；
+	// 阈值放到 1.5 秒，只有真的慢才对冲。
+	const HEDGE_DEFAULT_MS = 1_500;
+	const HEDGE_FLOOR_MS = 1_200;
+	const HEDGE_P95_FACTOR = 1.2;
 	const HEDGE_SAMPLE_LIMIT = 32;
 	function recordLatency(backend: string, elapsedMs: number): void {
 		if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return;
@@ -408,9 +412,9 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		const list = latencySamples.get(backend);
 		if (list === undefined || list.length < HEDGE_MIN_SAMPLES) return HEDGE_DEFAULT_MS;
 		const sorted = [...list].sort((left, right) => left - right);
-		// 取 p95：宁可等久一点也不要频繁复制请求。
+		// 取 p95 再抬高 20%：正好卡在中位数上会频繁误判「慢」，反而多复制请求。
 		const index = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
-		return Math.min(5_000, Math.max(100, Math.round(sorted[index]!)));
+		return Math.min(5_000, Math.max(HEDGE_FLOOR_MS, Math.round(sorted[index]! * HEDGE_P95_FACTOR)));
 	}
 
 	const exaBudget = settings.stateDirectory === undefined
@@ -624,6 +628,9 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		const child = new AbortController();
 		const cancelChild = (): void => child.abort();
 		controller.signal.addEventListener("abort", cancelChild, { once: true });
+		// 同时听本次调用的 signal：对冲阶段胜出后会 abort 它，
+		// 落选的通道必须立刻停下，否则仍在途的请求会白占额度与连接。
+		signal?.addEventListener("abort", cancelChild, { once: true });
 		const remaining = budget.remainingMs();
 		const singleWait = Math.max(1, Math.min(settings.timeoutMs, remaining));
 		const budgetBound = remaining < settings.timeoutMs;
@@ -737,6 +744,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		} finally {
 			clearTimeout(timer);
 			controller.signal.removeEventListener("abort", cancelChild);
+			signal?.removeEventListener("abort", cancelChild);
 			if (reservation !== undefined) {
 				if (dispatched) reservation.settle();
 				else reservation.release();
