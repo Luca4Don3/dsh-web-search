@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Multi-provider Web Search",
+    "title": "dsh-websearch",
     "description": "Web search and fetch for DSH and Pi: anonymous-first routing, Exa lite billing with a monthly budget, and a self-hosted SearXNG fallback.",
     "detail": "locale/detail.en.md"
   }
