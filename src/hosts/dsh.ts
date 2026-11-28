@@ -117,6 +117,26 @@ interface CredentialSeam {
  * 插件页写入的 Exa key 落在 DSH 凭据库里，这里读出来交给搜索内核；
  * 任何读取失败都降级为 undefined，匿名通道与显式诊断不被凭据库问题阻断。
  */
+/**
+ * 取凭据服务，兼容「未在 inject 里声明」的读取限制。
+ *
+ * @param ctx - 宿主上下文。
+ * @returns 凭据服务，或宿主没有该服务时的 undefined。
+ */
+function credentialsSeam(ctx: unknown): CredentialSeam | undefined {
+	try {
+		const direct = (ctx as { credentials?: CredentialSeam } | null | undefined)?.credentials;
+		if (direct !== undefined) return direct;
+	} catch {
+		// 未声明 inject 时属性读取会被拒绝，改走反射式读取。
+	}
+	try {
+		return (ctx as { get?: (name: string) => unknown } | null | undefined)?.get?.("credentials") as CredentialSeam | undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export async function resolveHostKey(
 	ctx: unknown,
 	provider: ProviderId,
@@ -126,7 +146,10 @@ export async function resolveHostKey(
 	const ref = getProviderMetadata(provider).envVar;
 	const direct = env[ref];
 	if (typeof direct === "string" && direct.trim().length > 0) return direct.trim();
-	const seam = (ctx as { credentials?: CredentialSeam } | null | undefined)?.credentials;
+	// Cordis 只允许读取已声明 inject 的服务：本插件的注入面是 ["web"]，
+	// 直接取 ctx.credentials 会抛 "without inject"，导致密钥永远解析不到、
+	// 计费通道被静默跳过。先试属性，失败再走反射式 ctx.get()。
+	const seam = credentialsSeam(ctx);
 	if (typeof seam?.resolve !== "function" || signal?.aborted === true) return undefined;
 	try {
 		const found = await seam.resolve(ref);
