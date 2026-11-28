@@ -62,6 +62,8 @@ test("当日额度用尽时密钥通道被本地拦截，不发网络请求", as
 			exaMonthlyBudgetUsd: 10,
 			// 日上限 0 等价于「当日已用尽」：不需要真的花钱就能验证拦截路径。
 			exaDailyBudgetUsd: 0,
+			// 关掉整链停用，专门验证「逐后端」这道更内层的拦截。
+			billableRequiresBudget: false,
 			// 关掉重试：匿名通道会立刻失败，用例不依赖网络也不等退避。
 			retries: 0,
 		}, {
@@ -104,4 +106,57 @@ test("清除冷却会解除已记录的冷却并持久化", async () => {
 test("dayKey 为 UTC 自然日", () => {
 	assert.equal(dayKey(Date.parse("2026-11-28T23:59:59Z")), "2026-11-28");
 	assert.equal(dayKey(Date.parse("2026-11-29T00:00:00Z")), "2026-11-29");
+});
+test("余额为 0 时整条计费通道停用，其他付费后端也不会接手", async () => {
+	await withTempDir(async (dir) => {
+		const engine = createSearchEngine({
+			allowBillable: true,
+			stateDirectory: dir,
+			exaMonthlyBudgetUsd: 10,
+			exaDailyBudgetUsd: 0,
+			retries: 0,
+		}, {
+			// 两个付费后端都配了密钥：它们不该被调用。
+			resolveKey: async () => "test-key",
+			fetch: async () => {
+				throw new Error("不应发出网络请求");
+			},
+			clock: () => Date.parse("2026-11-28T10:00:00Z"),
+		});
+		try {
+			await assert.rejects(
+				() => engine.searchDetailed({ query: "x" }),
+				(error) => /今日计费额度已用完/u.test(String(error?.message ?? error)),
+			);
+		} finally {
+			await engine.dispose();
+		}
+	});
+});
+
+test("关闭 billableRequiresBudget 时仍按后端各自判断", async () => {
+	await withTempDir(async (dir) => {
+		const engine = createSearchEngine({
+			allowBillable: true,
+			stateDirectory: dir,
+			exaMonthlyBudgetUsd: 10,
+			exaDailyBudgetUsd: 0,
+			billableRequiresBudget: false,
+			retries: 0,
+		}, {
+			resolveKey: async () => "test-key",
+			fetch: async () => {
+				throw new Error("不应发出网络请求");
+			},
+			clock: () => Date.parse("2026-11-28T10:00:00Z"),
+		});
+		try {
+			await assert.rejects(
+				() => engine.searchDetailed({ query: "x" }),
+				(error) => !/今日计费额度已用完/u.test(String(error?.message ?? error)),
+			);
+		} finally {
+			await engine.dispose();
+		}
+	});
 });

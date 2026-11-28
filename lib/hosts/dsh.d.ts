@@ -36,6 +36,7 @@ export declare const Config: z<any, any>;
 export interface DshConfig {
     allowBillable?: VolatileFlag;
     exaDailyBudgetUsd?: number;
+    billableRequiresBudget?: boolean;
     timeoutMs?: number;
     totalTimeoutMs?: number;
     maxResponseBytes?: number;

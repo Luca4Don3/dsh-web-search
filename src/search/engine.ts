@@ -126,7 +126,7 @@ const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.6.1";
+const USER_AGENT = "dsh-web-search/0.6.2";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -212,6 +212,9 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 	if (options.exaDailyBudgetUsd !== undefined && (typeof options.exaDailyBudgetUsd !== "number" || !Number.isFinite(options.exaDailyBudgetUsd) || options.exaDailyBudgetUsd < 0 || options.exaDailyBudgetUsd > 10_000)) {
 		throw new SearchError("INVALID_CONFIG");
 	}
+	if (options.billableRequiresBudget !== undefined && typeof options.billableRequiresBudget !== "boolean") {
+		throw new SearchError("INVALID_CONFIG");
+	}
 	if (options.searxngBaseUrl !== undefined) {
 		if (typeof options.searxngBaseUrl !== "string") throw new SearchError("INVALID_CONFIG");
 		const trimmed = options.searxngBaseUrl.trim();
@@ -239,6 +242,7 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 		cacheTtlMs: int(options.cacheTtlMs, 0, 0, 3_600_000, "cacheTtlMs"),
 		exaMonthlyBudgetUsd: options.exaMonthlyBudgetUsd ?? DEFAULT_EXA_MONTHLY_USD,
 		exaDailyBudgetUsd: options.exaDailyBudgetUsd ?? DEFAULT_EXA_DAILY_USD,
+		billableRequiresBudget: options.billableRequiresBudget ?? true,
 	};
 }
 
@@ -482,7 +486,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	}
 
 	/** 构造本次调用的候选顺序：匿名永远先于计费，显式指定时只尝试该后端。 */
-	function candidatesFor(request: SearchRequest, allowBillable: boolean): RouteStep[] {
+	function candidatesFor(request: SearchRequest, allowBillable: boolean, budgetExhausted = false): RouteStep[] {
 		const provider = request.provider ?? "auto";
 		if (provider !== "auto" && !isProviderId(provider)) throw new SearchError("INVALID_REQUEST");
 		// SearXNG 必须先配置实例地址；未配置时既不参与自动路由，也不接受显式选择。
@@ -493,13 +497,18 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			? [...ANONYMOUS_PROVIDER_ORDER]
 			: getProviderMetadata(provider).supportedTiers.includes("anonymous") ? [provider] : []
 		).filter(available);
-		const billable: ProviderId[] = allowBillable
+		// 余额为 0 时整条计费链断开：只跳过 Exa 会让其他付费后端静默接手。
+		const billableEnabled = allowBillable && !(budgetExhausted && settings.billableRequiresBudget);
+		const billable: ProviderId[] = billableEnabled
 			? provider === "auto"
 				? [...BILLABLE_PROVIDER_ORDER]
 				: getProviderMetadata(provider).supportedTiers.includes("billable") ? [provider] : []
 			: [];
 		if (!allowBillable && provider !== "auto" && anonymous.length === 0) {
 			throw new SearchError("INVALID_CONFIG", `${provider} 已被禁用：需要显式授权可能计费的通道`);
+		}
+		if (allowBillable && !billableEnabled && provider !== "auto" && anonymous.length === 0) {
+			throw new SearchError("INVALID_CONFIG", `${provider} 已停用：计费额度已用尽`);
 		}
 		return [
 			...anonymous.map((backend) => ({ backend, channel: "free" as const })),
@@ -746,10 +755,22 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			// 保存**原始**密钥而不是展开后的变体：redactSecrets 负责展开，
 			// 再把变体喂回去会被二次展开成无意义的形态。
 			const secrets = allowBillable ? [...keys.values()].filter((key): key is string => typeof key === "string" && key.length > 0) : [];
-			const candidates = candidatesFor(request, allowBillable);
+			// 账本余额决定计费链是否整体断开；匿名候选永远不受影响。
+			const budgetSpent = exaBudget?.snapshot();
+			const budgetExhausted = budgetSpent !== undefined && (budgetSpent.remainingUsd <= 0 || budgetSpent.remainingTodayUsd <= 0);
+			const candidates = candidatesFor(request, allowBillable, budgetExhausted);
 			const failures: SearchFailure[] = [];
 			const warnings: string[] = [];
 			let attempts = 0;
+			if (allowBillable && budgetExhausted && settings.billableRequiresBudget) {
+				failures.push({
+					label: "计费通道",
+					kind: "quota_exhausted",
+					message: budgetSpent !== undefined && budgetSpent.remainingTodayUsd <= 0
+						? "今日计费额度已用完，整条计费通道已停用（明日自动恢复）"
+						: "本月赠金额度已用完，整条计费通道已停用",
+				});
+			}
 			for (const candidate of candidates) {
 				checkAborted(controller.signal);
 				if (budget.exhausted) throw new BudgetExhaustedError();

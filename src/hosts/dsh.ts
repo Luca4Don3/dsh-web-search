@@ -66,6 +66,8 @@ export const Config: z<any, any> = z.object({
 	exaMonthlyBudgetUsd: z.number().min(0).max(10_000).default(10),
 	/** Exa 每日计费上限（美元），0 表示不设上限；防止一次长冷却吃光整月赠金。 */
 	exaDailyBudgetUsd: z.number().min(0).max(10_000).default(1),
+	/** 额度余额为 0 时整条停用计费通道（默认开启）。 */
+	billableRequiresBudget: z.boolean().default(true),
 	/** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
 	searxngUrl: z.string(),
 	/** 抓取侧的整次预算，与搜索预算相互独立。 */
@@ -78,6 +80,7 @@ export const Config: z<any, any> = z.object({
 export interface DshConfig {
   allowBillable?: VolatileFlag;
   exaDailyBudgetUsd?: number;
+  billableRequiresBudget?: boolean;
   timeoutMs?: number;
   totalTimeoutMs?: number;
   maxResponseBytes?: number;
@@ -382,6 +385,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					...(config.cacheTtlMs === undefined ? {} : { cacheTtlMs: config.cacheTtlMs }),
 					...(config.exaMonthlyBudgetUsd === undefined ? {} : { exaMonthlyBudgetUsd: config.exaMonthlyBudgetUsd }),
 	...(config.exaDailyBudgetUsd === undefined ? {} : { exaDailyBudgetUsd: config.exaDailyBudgetUsd }),
+	...(config.billableRequiresBudget === undefined ? {} : { billableRequiresBudget: config.billableRequiresBudget }),
 					...(config.searxngUrl === undefined || config.searxngUrl.trim().length === 0 ? {} : { searxngBaseUrl: config.searxngUrl }),
 					stateDirectory,
 				}, {

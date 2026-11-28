@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
 			cooldownCleared: (count) => (count > 0 ? `已清除 ${count} 个通道的冷却` : "当前没有处于冷却的通道"),
 			cooldownFailed: "清除冷却失败，请重试",
 			cooldownUnavailable: "当前环境不支持清除冷却",
+			budgetEmpty: "额度已用完，计费通道已停用；匿名通道不受影响。",
 			tier: "lite · $4/1k",
 		};
 		const en = {
@@ -80,6 +81,7 @@ window.__ModuleLoader__.load({
 			cooldownCleared: (count) => (count > 0 ? `Cleared cooldowns for ${count} channel(s)` : "No channel is cooling down"),
 			cooldownFailed: "Could not clear cooldowns; try again",
 			cooldownUnavailable: "This environment cannot clear cooldowns",
+			budgetEmpty: "Budget exhausted: billable channels are disabled. Anonymous channels still work.",
 			tier: "lite · $4/1k",
 		};
 
@@ -103,6 +105,7 @@ window.__ModuleLoader__.load({
 .ws-exa-budget-title { color: var(--dsw-alias-label-tertiary); }
 .ws-exa-budget-value { font-weight: 600; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
 .ws-exa-budget-today { color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
+.ws-exa-warning { margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-state-warn-label, var(--dsw-alias-label-secondary)); }
 `;
 		function ensureStyles() {
 			if (typeof document === "undefined" || document.getElementById(PANEL_STYLE_ID) !== null) return;
@@ -277,6 +280,9 @@ window.__ModuleLoader__.load({
 							))
 						: null,
 				),
+				state.budget !== undefined && (state.budget.remainingUsd <= 0 || (typeof state.budget.dailyLimitUsd === "number" && state.budget.dailyLimitUsd > 0 && state.budget.spentTodayUsd >= state.budget.dailyLimitUsd))
+					? h("p", { className: "ws-exa-warning", role: "status" }, t("budgetEmpty"))
+					: null,
 				h("p", { className: "ws-exa-footnote" }, t("footnote")),
 			);
 		}

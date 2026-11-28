@@ -43,6 +43,13 @@ export interface SearchOptions {
     readonly exaMonthlyBudgetUsd?: number;
     /** Exa 每日计费上限（美元）；防止一次长冷却把整月赠金在一天内用光，0 表示不限。 */
     readonly exaDailyBudgetUsd?: number;
+    /**
+     * 账本余额为 0 时是否整条停用计费通道。
+     *
+     * 默认 true：「余额为 0 就不要用计费通道」是用户明确要求的语义——额度用尽后
+     * 不再尝试任何密钥后端，而不是只跳过 Exa 再让其他付费后端接手。
+     */
+    readonly billableRequiresBudget?: boolean;
     /** 自建 SearXNG 的根地址；未配置时该提供方不参与路由。 */
     readonly searxngBaseUrl?: string;
 }
