@@ -111,6 +111,12 @@ export interface SearchTimingEvent {
   readonly elapsedMs: number;
   /** 失败时的分类（成功与 start 阶段不填）。 */
   readonly kind?: string;
+  /**
+   * 所属搜索的标识（该次搜索开始时的毫秒时间戳）。
+   *
+   * 并发调用时日志会交错，没有这个标识就无法把同一一次搜索的多行归到一起。
+   */
+  readonly runStartedAtMs: number;
 }
 
 export interface SearchEngine {
