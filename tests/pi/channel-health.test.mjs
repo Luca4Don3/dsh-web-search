@@ -53,10 +53,11 @@ test("上游 Retry-After 不得使通道冷却超过 24 小时", () => {
 test("默认禁用计费；auto 免费优先顺序及指定 provider 限制", () => {
 	const config = routing.readRoutingConfig({});
 	assert.deepEqual(config, { allowBillable: false, freeCooldownMs: 1_800_000 });
+	// 匿名顺序 exa → parallel → tavily → firecrawl → tinyfish（parallel 胜率更高）。
 	assert.deepEqual(routing.buildRoutePlan("auto", allKeys, config), [
 		{ backend: "exa", channel: "free" },
-		{ backend: "tavily", channel: "free" },
 		{ backend: "parallel", channel: "free" },
+		{ backend: "tavily", channel: "free" },
 		{ backend: "firecrawl", channel: "free" },
 		{ backend: "tinyfish", channel: "free" },
 	]);
@@ -68,8 +69,8 @@ test("默认禁用计费；auto 免费优先顺序及指定 provider 限制", ()
 	const authorized = routing.readRoutingConfig({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true" });
 	assert.deepEqual(routing.buildRoutePlan("auto", allKeys, authorized), [
 		{ backend: "exa", channel: "free" },
-		{ backend: "tavily", channel: "free" },
 		{ backend: "parallel", channel: "free" },
+		{ backend: "tavily", channel: "free" },
 		{ backend: "firecrawl", channel: "free" },
 		{ backend: "tinyfish", channel: "free" },
 		{ backend: "exa", channel: "key" },
@@ -110,8 +111,8 @@ test("已移除的 PI_WEB_SEARCH_ROUTING 不再影响路由顺序", () => {
 	assert.deepEqual(config, { allowBillable: false, freeCooldownMs: 1_800_000 });
 	assert.deepEqual(routing.buildRoutePlan("auto", allKeys, config), [
 		{ backend: "exa", channel: "free" },
-		{ backend: "tavily", channel: "free" },
 		{ backend: "parallel", channel: "free" },
+		{ backend: "tavily", channel: "free" },
 		{ backend: "firecrawl", channel: "free" },
 		{ backend: "tinyfish", channel: "free" },
 	]);

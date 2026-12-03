@@ -474,7 +474,7 @@ test("20. 全部匿名优先，随后按计费顺序尝试已配置 Key", async 
 				},
 				async () => {
 					const result = await tool.execute("t20", { query: "x" }, undefined, undefined, {});
-					assert.deepEqual(seen, ["exa", "tavily", "parallel", "firecrawl", "tinyfish", "exa(key)", "parallel(key)"]);
+					assert.deepEqual(seen, ["exa", "parallel", "tavily", "firecrawl", "tinyfish", "exa(key)", "parallel(key)"]);
 					assert.equal(result.details.provider, "parallel");
 					assert.equal(result.details.channel, "key");
 				},
@@ -620,7 +620,7 @@ test("28. auto free-first：四匿名优先，再按计费顺序尝试密钥", a
 			},
 			async () => {
 				await assert.rejects(tool.execute("t28", { query: "x" }));
-				assert.deepEqual(order, ["exa", "tavily", "parallel", "firecrawl", "tinyfish", "exa(key)", "tavily(key)", "parallel(key)", "firecrawl(key)", "serpapi(key)"]);
+				assert.deepEqual(order, ["exa", "parallel", "tavily", "firecrawl", "tinyfish", "exa(key)", "tavily(key)", "parallel(key)", "firecrawl(key)", "serpapi(key)"]);
 			},
 		);
 	});

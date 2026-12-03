@@ -13,10 +13,11 @@ function replyFor(provider) {
   if (provider === "tavily") return new Response(JSON.stringify({ results: [{ ...hit, content: hit.snippet }] }));
   return new Response(JSON.stringify({ success: true, data: { web: [{ ...hit, description: hit.snippet }] } }));
 }
-const hosts = ["mcp.exa.ai", "api.tavily.com", "search.parallel.ai", "api.firecrawl.dev", "agent.tinyfish.ai"];
+const hosts = ["mcp.exa.ai", "search.parallel.ai", "api.tavily.com", "api.firecrawl.dev", "agent.tinyfish.ai"];
 
 test("五家匿名通道依序回退并解析各自结构", async () => {
-  const providers = ["exa", "tavily", "parallel", "firecrawl", "tinyfish"];
+  // 与 ANONYMOUS_PROVIDER_ORDER 一致：parallel 在 tavily 之前（实测胜率更高）。
+  const providers = ["exa", "parallel", "tavily", "firecrawl", "tinyfish"];
   for (let target = 0; target < providers.length; target++) {
     const calls = [];
     const engine = core.createSearchEngine({ retries: 0 }, { fetch: async (url, init) => {

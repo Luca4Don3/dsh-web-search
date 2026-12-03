@@ -43,7 +43,7 @@ test("registry 只含已登记 provider 的纯元数据且不声明 free-key 能
 });
 
 test("匿名 provider 顺序唯一且与匿名能力元数据一致", () => {
-	assert.deepEqual(registry.ANONYMOUS_PROVIDER_ORDER, ["exa", "tavily", "parallel", "firecrawl", "tinyfish", "searxng"]);
+	assert.deepEqual(registry.ANONYMOUS_PROVIDER_ORDER, ["exa", "parallel", "tavily", "firecrawl", "tinyfish", "searxng"]);
 	for (const provider of registry.PROVIDER_IDS) {
 		assert.equal(registry.hasAnonymousChannel(provider), registry.PROVIDERS[provider].supportedTiers.includes("anonymous"));
 	}

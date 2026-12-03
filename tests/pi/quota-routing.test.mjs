@@ -119,7 +119,7 @@ test("匿名全部失败后才按独立付费顺序尝试已配置密钥", async
 		}, async (calls) => {
 			const result = await tool.execute("lazy-key", { query: "查询", provider: "auto" });
 			assert.equal(result.details.provider, "exa");
-			assert.deepEqual(calls.slice(0, 5).map((call) => call.url.match(/exa\.ai|tavily\.com|parallel\.ai|firecrawl\.dev|agent\.tinyfish\.ai/)?.[0]), ["exa.ai", "tavily.com", "parallel.ai", "firecrawl.dev", "agent.tinyfish.ai"]);
+			assert.deepEqual(calls.slice(0, 5).map((call) => call.url.match(/exa\.ai|tavily\.com|parallel\.ai|firecrawl\.dev|agent\.tinyfish\.ai/)?.[0]), ["exa.ai", "parallel.ai", "tavily.com", "firecrawl.dev", "agent.tinyfish.ai"]);
 			assert.equal(new URL(calls[5].url).hostname, "api.exa.ai");
 			assert.equal(calls[5].init.headers["x-api-key"], fakeKey("exa"));
 			assert.deepEqual(storeReads, ["parallel", "firecrawl", "serpapi"]);

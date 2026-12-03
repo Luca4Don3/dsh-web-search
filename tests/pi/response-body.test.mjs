@@ -382,14 +382,17 @@ test("auto 遇 Exa 超限后按新匿名顺序回退 Tavily，不读取 Keys 或
 	plugin({ registerTool: (entry) => tools.push(entry), registerCommand: () => undefined }, { credentialStore: store.store, channelHealth: health });
 	tool = tools[0];
 	await withIsolatedEnv({ PI_WEB_SEARCH_MAX_RESPONSE_BYTES: "512", PI_WEB_SEARCH_FREE_COOLDOWN_MS: "60000" }, async (keyReads) => {
-		await withFetch((url) => url.includes("mcp.exa.ai")
-			? new Response("p".repeat(513))
-			: new Response(JSON.stringify({ results: [{ url: "https://example.com/hit", title: "合法来源", content: "正文" }] })), async (calls) => {
+		// 匿名顺序第二位是 parallel，它走 MCP 协议，结果需包在 content[].text 里。
+		const parallelReply = () => new Response(JSON.stringify({
+			jsonrpc: "2.0", id: 1,
+			result: { content: [{ type: "text", text: JSON.stringify({ results: [{ url: "https://example.com/hit", title: "合法来源", excerpts: ["正文"] }] }) }] },
+		}), { headers: { "content-type": "application/json" } });
+		await withFetch((url) => url.includes("mcp.exa.ai") ? new Response("p".repeat(513)) : parallelReply(), async (calls) => {
 			const result = await tool.execute("auto-size-fallback", { query: "匿名回退" });
-			assert.equal(result.details.provider, "tavily");
+			assert.equal(result.details.provider, "parallel");
 			assert.equal(result.details.channel, "free");
 			assert.equal(result.details.accessTier, "anonymous");
-			assert.deepEqual(calls.map(({ url }) => new URL(url).hostname), ["mcp.exa.ai", "api.tavily.com"]);
+			assert.deepEqual(calls.map(({ url }) => new URL(url).hostname), ["mcp.exa.ai", "search.parallel.ai"]);
 			assert.equal(keyReads.count, 0);
 			assert.deepEqual(Object.values(store.reads), Object.values(KEY_READ_SLOTS).map(() => 0), "未授权不得读取任何密钥库条目");
 		});
@@ -410,13 +413,17 @@ test("读取响应期间预算超时保留超时诊断与原有匿名回退", as
 			});
 			assert.equal(calls.length, 1);
 		});
+		const parallelReply = () => new Response(JSON.stringify({
+			jsonrpc: "2.0", id: 1,
+			result: { content: [{ type: "text", text: JSON.stringify({ results: [{ url: "https://example.com/timeout-fallback", title: "超时后的有效来源", excerpts: ["正文"] }] }) }] },
+		}), { headers: { "content-type": "application/json" } });
 		await withFetch((_url, _init, count) => count === 1
 			? new Response(new ReadableStream({ pull: () => new Promise(() => undefined) }))
-			: new Response(JSON.stringify({ results: [{ url: "https://example.com/timeout-fallback", title: "超时后的有效来源", content: "正文" }] })), async (calls) => {
+			: parallelReply(), async (calls) => {
 			const result = await tool.execute("read-timeout-fallback", { query: "预算", provider: "auto" });
-			assert.equal(result.details.provider, "tavily");
+			assert.equal(result.details.provider, "parallel");
 			assert.equal(result.details.attemptCount, 2);
-			assert.deepEqual(calls.map(({ url }) => new URL(url).hostname), ["mcp.exa.ai", "api.tavily.com"]);
+			assert.deepEqual(calls.map(({ url }) => new URL(url).hostname), ["mcp.exa.ai", "search.parallel.ai"]);
 		});
 		assert.equal(keyReads.count, 0);
 	});

@@ -296,7 +296,7 @@ test("auto 路由中 TinyFish 排在匿名候选最后，且未授权不读任�
 					: call.url.includes("tavily.com") ? "tavily"
 						: call.url.includes("parallel.ai") ? "parallel"
 							: call.url.includes("firecrawl.dev") ? "firecrawl" : "tinyfish");
-			assert.deepEqual(order, ["exa", "tavily", "parallel", "firecrawl", "tinyfish"]);
+			assert.deepEqual(order, ["exa", "parallel", "tavily", "firecrawl", "tinyfish"]);
 			for (const call of calls) assert.equal(call.init.headers?.authorization, undefined);
 			assert.equal(calls[calls.length - 1].init.headers["X-TinyFish-Access-Mode"], "keyless");
 		});

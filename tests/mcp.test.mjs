@@ -43,13 +43,17 @@ test("TinyFish 只发送固定 keyless MCP tools/call 结构", async () => {
 
 test("无来源的正常 HTTP/MCP 响应继续回退，不把服务提示当成结果", async () => {
   let calls = 0;
+  const mcpReply = (text) => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text }] } }),
+    { headers: { "content-type": "application/json" } });
   const engine = core.createSearchEngine({ retries: 0 }, { fetch: async () => {
     calls++;
-    if (calls === 1) return new Response(JSON.stringify({ jsonrpc: "2.0", result: { content: [{ type: "text", text: "服务暂时没有结果" }] } }));
-    return new Response(JSON.stringify({ results: [{ url: "https://valid.example", title: "有效来源" }] }));
+    if (calls === 1) return mcpReply("服务暂时没有结果");
+    // 第二位候选是 parallel，它走 MCP 协议，结果包在 content[].text 里。
+    return mcpReply(JSON.stringify({ results: [{ url: "https://valid.example", title: "有效来源", excerpts: ["摘要"] }] }));
   } });
   const result = await engine.search({ query: "正常负向响应" });
-  assert.equal(result.backend, "tavily");
+  // 匿名顺序里第二位是 parallel（实测胜率高于 tavily），回退目标随之调整。
+  assert.equal(result.backend, "parallel");
   assert.equal(calls, 2);
   await engine.dispose();
 });

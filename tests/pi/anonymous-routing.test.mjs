@@ -124,9 +124,10 @@ test("授权也先尝试匿名：匿名成功后不进入密钥通道，也不�
 	const { tool, reads } = setup();
 	await controlled({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, (url) => url.includes("firecrawl.dev") ? fireResponse() : failed(), async ({ calls, keyReads }) => {
 		const result = await tool.execute("default", { query: "官方技术文档", maxResults: 3 });
-		assert.deepEqual(calls.map(({ url }) => new URL(url).hostname), ["mcp.exa.ai", "api.tavily.com", "search.parallel.ai", "api.firecrawl.dev"]);
+		// 匿名顺序：exa → parallel → tavily → firecrawl（parallel 实测胜率更高）。
+		assert.deepEqual(calls.map(({ url }) => new URL(url).hostname), ["mcp.exa.ai", "search.parallel.ai", "api.tavily.com", "api.firecrawl.dev"]);
 		assertAnonymous(calls);
-		assert.equal(calls[1].init.headers["X-Tavily-Access-Mode"], "keyless");
+		assert.equal(calls[2].init.headers["X-Tavily-Access-Mode"], "keyless");
 		assert.deepEqual(JSON.parse(calls[3].init.body), { query: "官方技术文档", limit: 3, sources: ["web"] });
 		assert.equal(result.details.provider, "firecrawl");
 		assert.equal(result.details.channel, "free");

@@ -287,7 +287,7 @@ test("auto free-first：按匿名顺序失败后再按计费顺序尝试五家�
 					if (call.url.includes("agent.tinyfish.ai")) return call.init.headers["X-TinyFish-Access-Mode"] === "keyless" ? "tinyfish" : "other";
 					return "serpapi(key)";
 				});
-				assert.deepEqual(order, ["exa", "tavily", "parallel", "firecrawl", "tinyfish", "exa(key)", "tavily(key)", "parallel(key)", "firecrawl(key)", "serpapi(key)"]);
+				assert.deepEqual(order, ["exa", "parallel", "tavily", "firecrawl", "tinyfish", "exa(key)", "tavily(key)", "parallel(key)", "firecrawl(key)", "serpapi(key)"]);
 			},
 		),
 	);
@@ -309,7 +309,7 @@ test("auto 默认禁止计费：未配置密钥时仍尝试全部匿名通道", 
 					if (call.url.includes("agent.tinyfish.ai")) return "tinyfish";
 					return "other";
 				});
-				assert.deepEqual(order, ["exa", "tavily", "parallel", "firecrawl", "tinyfish"]);
+				assert.deepEqual(order, ["exa", "parallel", "tavily", "firecrawl", "tinyfish"]);
 			},
 		),
 	);
