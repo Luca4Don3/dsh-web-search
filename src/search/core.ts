@@ -11,6 +11,14 @@ export type SearchErrorKind =
 /** 带分类的错误；请求层回填实际尝试次数。 */
 export class BackendError extends Error {
 	attempts = 0;
+	/**
+	 * 该通道应当冷却多久（毫秒）。
+	 *
+	 * 用于「重试也不会好」的情形：例如匿名通道被上游按策略永久拒绝（IP 被判定为
+	 * VPN/代理）。这类失败按普通阶梯退避会在几小时后又白试一轮，所以由错误本身
+	 * 给出更长的冷却时长，优先级高于配置的 cooldownOverrideMs。
+	 */
+	cooldownHintMs?: number;
 
 	constructor(message: string, readonly kind: SearchErrorKind, readonly retryAfterMs?: number) {
 		super(message);
