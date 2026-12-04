@@ -1,4 +1,4 @@
-/** 私有状态仓库测试：全部文件仅创建在项目 .temp/quota-validation，测试结束不删除。 */
+/** 私有状态仓库测试：全部文件仅创建在项目 .temp/quota-validation，跑完由 helper 清理。 */
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
+import { track } from "../helpers/temp.mjs";
 
 const jiti = createJiti(import.meta.url);
 const core = await jiti.import(fileURLToPath(new URL("../../src/quota/core.ts", import.meta.url)));
@@ -19,7 +20,9 @@ const salt = randomBytes(32).toString("base64");
 function testDir(label) {
 	// 干净检出时夹具根目录不存在，测试自己建立，不依赖手工验收产物。
 	mkdirSync(ROOT, { recursive: true, mode: 0o700 });
-	return join(ROOT, `quota-state-${label}-${Date.now()}-${randomBytes(6).toString("hex")}`);
+	// 根目录与每个用例目录都登记：跑完统一删除，不再长期留在 .temp。
+	track(ROOT);
+	return track(join(ROOT, `quota-state-${label}-${Date.now()}-${randomBytes(6).toString("hex")}`));
 }
 
 function seededSalt(directory, value = { version: 1, salt }) {

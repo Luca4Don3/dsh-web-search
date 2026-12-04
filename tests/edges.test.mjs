@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { tempDir } from "./helpers/temp.mjs";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { Agent, fetch } from "undici";
@@ -9,7 +10,7 @@ import { join } from "node:path";
 import { createSearchEngine, readResponseTextLimited, parseMcpResponse } from "../lib/search/engine.js";
 import { parseProviderResponse } from "../lib/search/protocol.js";
 
-async function fixture() { await mkdir(".temp/edges", { recursive: true }); return mkdtemp(join(process.cwd(), ".temp/edges/state-")); }
+async function fixture() { return await tempDir(join(process.cwd(), ".temp/edges"), "state-"); }
 function childFinished(child) { return new Promise((resolve, reject) => { child.once("error", reject); child.once("close", (code) => code === 0 ? resolve() : reject(new Error("离线子进程失败"))); }); }
 
 test("MCP 多文本块被完整解析，非法来源与重复项不造成截断误报", () => {

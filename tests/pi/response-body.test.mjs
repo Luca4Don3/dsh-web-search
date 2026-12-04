@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import testRunner from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDirSync } from "../helpers/temp.mjs";
 
 import { createJiti } from "jiti";
 
@@ -21,7 +22,8 @@ const {
 	readResponseTextLimited,
 } = bodyModule;
 const KEY_NAMES = ["EXA_API_KEY", "PARALLEL_API_KEY", "TAVILY_API_KEY", "FIRECRAWL_API_KEY", "SERPAPI_API_KEY"];
-const TEMP_DIR = fileURLToPath(new URL("../.temp/", import.meta.url));
+// 每次运行一个独占目录，跑完由 helper 清理。
+const TEMP_DIR = tempDirSync(fileURLToPath(new URL("../.temp/", import.meta.url)), "response-body-");
 const encoder = new TextEncoder();
 
 /** 每个后端一个密钥库读取槽位；零凭据后端同一律不得被读取。 */

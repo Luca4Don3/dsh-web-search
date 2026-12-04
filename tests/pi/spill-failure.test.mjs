@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
+import { tempDirSync } from "../helpers/temp.mjs";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
 
@@ -28,7 +29,7 @@ const body = `Title: Success\nURL: https://example.com/success\nHighlights:\n${"
 // 每次保留独立故障现场，不删除文件或修改权限。
 async function runCase(kind, cancel = false) {
 	mkdirSync(root, { recursive: true });
-	const directory = mkdtempSync(join(root, "case-"));
+	const directory = tempDirSync(root, "case-");
 	const spillDirectory = join(directory, `pi-web-search-${process.getuid()}`);
 	const blocker = join(directory, "blocker");
 	writeFileSync(blocker, "受控故障");

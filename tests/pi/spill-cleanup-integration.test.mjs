@@ -6,6 +6,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { tempDirSync } from "../helpers/temp.mjs";
 import { createJiti } from "jiti";
 
 // index.ts 用命名导入拿 fs/promises：包装器必须在加载它之前装好。
@@ -27,7 +28,7 @@ const sse = `event: message\ndata: ${JSON.stringify({ result: { content: [{ type
 
 /** 每个故障现场相互独立，不删除文件或修改权限。 */
 async function runCase(kind) {
-	const directory = mkdtempSync(join(base, "spill-cleanup-int-"));
+	const directory = tempDirSync(base, "spill-cleanup-int-");
 	const spillDirectory = join(directory, `pi-web-search-${uid}`);
 	const vars = {
 		TMPDIR: directory,

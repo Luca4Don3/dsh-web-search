@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { tempDirSync } from "../helpers/temp.mjs";
 import { fileURLToPath } from "node:url";
 
 import { createJiti } from "jiti";
@@ -87,7 +88,7 @@ test("预取消时不启动子进程或调用凭据 runner", async () => {
 test("取消 spawnExec 会及时杀死本地子进程且不留下活进程", async () => {
 	const parent = fileURLToPath(new URL("../../../.temp/", import.meta.url));
 	mkdirSync(parent, { recursive: true });
-	const directory = mkdtempSync(join(parent, "credentials-abort-"));
+	const directory = tempDirSync(parent, "credentials-abort-");
 	const pidFile = join(directory, "child.pid");
 	let pid;
 	const controller = new AbortController();

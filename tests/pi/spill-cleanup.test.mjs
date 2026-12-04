@@ -5,6 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { tempDir } from "../helpers/temp.mjs";
 import { createJiti } from "jiti";
 
 // spill-store.ts 用命名导入拿 fs/promises：包装器必须在加载它之前装好。
@@ -25,7 +26,7 @@ const base = fileURLToPath(new URL("../.temp/", import.meta.url));
 await fs.mkdir(base, { recursive: true });
 const uid = process.getuid();
 const leaf = (root) => join(root, `pi-web-search-${uid}`);
-const fixture = () => fs.mkdtemp(join(base, "spill-cleanup-"));
+const fixture = () => tempDir(base, "spill-cleanup-");
 
 test("创建后写入部分成功随即失败：清理未完成文件且保留原错误", async () => {
 	const root = await fixture();

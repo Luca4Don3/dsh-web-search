@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { tempDirSync } from "../helpers/temp.mjs";
 import { fileURLToPath } from "node:url";
 
 import { createJiti } from "jiti";
@@ -74,7 +75,7 @@ async function withEnv(vars, fn) {
 	const temporaryRoot = fileURLToPath(new URL("../.temp/", import.meta.url));
 	mkdirSync(temporaryRoot, { recursive: true });
 	const merged = {
-		TMPDIR: mkdtempSync(join(temporaryRoot, "auth-spill-")),
+		TMPDIR: tempDirSync(temporaryRoot, "auth-spill-"),
 		PI_WEB_SEARCH_ROUTING: "free-first",
 		PI_WEB_SEARCH_ALLOW_BILLABLE: undefined,
 		PI_WEB_SEARCH_ALLOW_PAID: undefined,

@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { tempDirSync } from "../helpers/temp.mjs";
 import { fileURLToPath } from "node:url";
 
 import { createJiti } from "jiti";
@@ -58,7 +59,7 @@ const { tool, commands } = setup();
 /** 隔离正文落盘测试目录，避免触碰系统临时目录中的其他结果。 */
 const TEMP_ROOT = fileURLToPath(new URL("../.temp/", import.meta.url));
 mkdirSync(TEMP_ROOT, { recursive: true });
-const TEST_TMPDIR = mkdtempSync(join(TEMP_ROOT, "mock-spill-"));
+const TEST_TMPDIR = tempDirSync(TEMP_ROOT, "mock-spill-");
 const SPILL_DIR = join(TEST_TMPDIR, `pi-web-search-${process.getuid()}`);
 /** 需要按用例注入并在结束后恢复的环境变量。 */
 const ENV_KEYS = [

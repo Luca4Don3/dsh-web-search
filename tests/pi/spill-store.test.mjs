@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { tempDir } from "../helpers/temp.mjs";
 import { createJiti } from "jiti";
 
 const realOpen = fs.open;
@@ -21,7 +22,7 @@ const base = fileURLToPath(new URL("../.temp/", import.meta.url));
 await fs.mkdir(base, { recursive: true });
 const uid = process.getuid();
 const leaf = (root) => join(root, `pi-web-search-${uid}`);
-const fixture = () => fs.mkdtemp(join(base, "spill-security-"));
+const fixture = () => tempDir(base, "spill-security-");
 // 只在新建时控制权限，恢复 umask，不修复或删除任何已有现场。
 async function createMode(path, mode, directory = true) {
 	const previous = process.umask(0);
