@@ -38,7 +38,7 @@ test("每次尝试都会给出 start 与 ok，并带上通道与耗时", async (
 	assert.ok(events[0].elapsedMs >= 0 && events[0].elapsedMs < 50, `start 耗时异常：${events[0].elapsedMs}`);
 	const last = events.at(-1);
 	// 同一次搜索的事件必须带同一个 run 标识，否则并发日志无法归组。
-	const runIds = new Set(events.map((event) => event.runStartedAtMs));
+	const runIds = new Set(events.map((event) => event.runId));
 	assert.equal(runIds.size, 1);
 	assert.equal(typeof [...runIds][0], "number");
 	assert.equal(last.phase, "ok");

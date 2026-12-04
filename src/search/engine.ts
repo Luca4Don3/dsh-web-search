@@ -130,7 +130,7 @@ const MAX_TEXT_CHARS = 24_000;
 const STICKY_TTL_MS = 5 * 60 * 1000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.9.1";
+const USER_AGENT = "dsh-web-search/0.9.2";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -304,6 +304,15 @@ function diversifySources(sources: readonly SearchSource[], limit: number): Sear
 	return [...primary, ...overflow].slice(0, Math.max(0, limit));
 }
 
+/** 单条来源摘要的字符上限，含用作截断标记的省略号。 */
+const MAX_SNIPPET_CHARS = 800;
+
+/** 按字符上限裁剪摘要，保留省略号表示截断。 */
+function clipSnippet(value: string): string {
+	if (value.length <= MAX_SNIPPET_CHARS) return value;
+	return value.slice(0, MAX_SNIPPET_CHARS - 1) + "…";
+}
+
 function renderSources(sources: readonly SearchSource[], fallback: string): string {
 	if (sources.length === 0) return fallback;
 	return sources
@@ -392,10 +401,10 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	 * 有机器的真实分布，就不必给对冲延迟拍一个魔法数：样本足够时用 p95，
 	 * 样本不足时退回一个保守默认值。样本只留在内存，重启后重新积累。
 	 */
-	/** 当前这次搜索的计时原点，供通道诊断日志计算相对偏移。 */
-	let runStartedAt = 0;
 	/** 上一次成功的匿名后端与时刻：用于会话内的通道粘性。 */
 	let stickyWinner: { backend: ProviderId; at: number } | undefined;
+	/** 搜索序号：给每次搜索一个并发安全的单调标识。 */
+	let runSequence = 0;
 	const latencySamples = new Map<string, number[]>();
 	const HEDGE_MIN_SAMPLES = 5;
 	// 实测 exa 匿名通道常在 1.0–2.0 秒返回，800ms 就开始复制几乎每次都白发一条请求；
@@ -581,7 +590,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		];
 	}
 
-	async function searchOnce(step: RouteStep, request: Required<Pick<SearchRequest, "query" | "maxResults">> & Pick<SearchRequest, "provider">, budget: TotalBudget, signal: AbortSignal | undefined, controller: AbortController, secrets: readonly string[]): Promise<{ text: string; sources: SearchSource[]; attempts: number }> {
+	async function searchOnce(step: RouteStep, request: Required<Pick<SearchRequest, "query" | "maxResults">> & Pick<SearchRequest, "provider">, budget: TotalBudget, signal: AbortSignal | undefined, controller: AbortController, secrets: readonly string[], run: { readonly id: number; readonly startedAt: number }): Promise<{ text: string; sources: SearchSource[]; attempts: number }> {
 		const { backend, channel } = step;
 		const credential = channel === "key" ? step.apiKey : undefined;
 		const quotaChannel: QuotaChannel = channel === "free" ? "anonymous" : "key";
@@ -590,7 +599,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		const emit = (phase: "start" | "ok" | "error", kind?: string): void => {
 			if (deps.onTiming === undefined) return;
 			try {
-				deps.onTiming({ backend, channel, phase, atMs: startedAt - runStartedAt, elapsedMs: nowMs() - startedAt, runStartedAtMs: runStartedAt, ...(kind === undefined ? {} : { kind }) });
+				deps.onTiming({ backend, channel, phase, atMs: startedAt - run.startedAt, elapsedMs: nowMs() - startedAt, runId: run.id, runStartedAtMs: run.startedAt, ...(kind === undefined ? {} : { kind }) });
 			} catch {
 				// 诊断失败绝不能影响搜索本身。
 			}
@@ -827,7 +836,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	async function runSearch(request: SearchRequest, signal?: AbortSignal, spill?: SpillWriter, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & { spillPath?: string; spillComplete?: boolean; spillFailed?: boolean }> {
 		if (disposed) throw new SearchError("DISPOSED");
 		// 本次搜索的计时原点：所有通道日志都是相对它的偏移。
-		runStartedAt = nowMs();
+		// 必须是局部变量——宿主会并发发起多个搜索，共享字段会串号。
+		const run = { id: ++runSequence, startedAt: nowMs() };
 		if (!request || typeof request !== "object" || typeof request.query !== "string") throw new SearchError("INVALID_REQUEST");
 		const query = request.query.trim();
 		if (query.length === 0 || query.length > MAX_QUERY_CHARS) throw new SearchError("INVALID_REQUEST");
@@ -928,7 +938,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 							next += 1;
 							inflight += 1;
 							const startedAt = nowMs();
-							void searchOnce(step, { query, maxResults }, budget, phase.signal, controller, secrets).then(
+							void searchOnce(step, { query, maxResults }, budget, phase.signal, controller, secrets, run).then(
 								(result) => {
 									inflight -= 1;
 									attempts += result.attempts;
@@ -1012,7 +1022,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				const step: RouteStep = { ...candidate, ...(apiKey === undefined ? {} : { apiKey }) };
 				try {
 					const ready = prefetched.get(stepKeyOf(step));
-					const result = ready ?? await searchOnce(step, { query, maxResults }, budget, controller.signal, controller, secrets);
+					const result = ready ?? await searchOnce(step, { query, maxResults }, budget, controller.signal, controller, secrets, run);
 					attempts += result.attempts;
 					// 记录赢家：下一轮同一条通道排到队首（只在 auto 模式生效）。
 					if (step.channel === "free") stickyWinner = { backend: step.backend, at: nowMs() };
@@ -1029,7 +1039,9 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					const sources = result.sources.map((source) => ({
 						url: redactSecrets(source.url, secrets),
 						...(source.title === undefined ? {} : { title: redactSecrets(source.title, secrets) }),
-						...(source.snippet === undefined ? {} : { snippet: redactSecrets(source.snippet, secrets) }),
+						// 单条摘要限长（借鉴 dsh-tool-web 的 searchSummaryMaxChars）：上游高亮常整段复制，
+						// 不设上限时一条就能吃掉整个字符预算，把其余来源挤掉。
+						...(source.snippet === undefined ? {} : { snippet: clipSnippet(redactSecrets(source.snippet, secrets)) }),
 						...(source.publishedAt === undefined ? {} : { publishedAt: redactSecrets(source.publishedAt, secrets) }),
 					}));
 					// 持久化是收尾动作：写不进去或写不完都只提示，绝不丢弃已取得的结果。

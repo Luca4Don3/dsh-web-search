@@ -137,7 +137,7 @@ function logTiming(ctx: { readonly logger?: { info?: (message: string) => void }
 	const at = `+${String(event.atMs).padStart(6)}ms`;
 	const elapsed = `${String(event.elapsedMs).padStart(6)}ms`;
 	const state = event.phase === "ok" ? "ok" : event.phase === "error" ? `error:${event.kind ?? "unknown"}` : "start";
-	const line = `[dsh-web-search] run=${event.runStartedAtMs} ${at} ${event.backend}/${event.channel} ${state} elapsed=${elapsed}`;
+	const line = `[dsh-web-search] run=${event.runId} ${at} ${event.backend}/${event.channel} ${state} elapsed=${elapsed}`;
 	try {
 		ctx.logger?.info?.(line);
 	} catch {
