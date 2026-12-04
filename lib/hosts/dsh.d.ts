@@ -40,6 +40,7 @@ export interface DshConfig {
     debugTiming?: boolean;
     anonymousConcurrency?: number;
     anonymousHedge?: boolean;
+    providerAffinity?: boolean;
     anonymousHedgeDelayMs?: number;
     timeoutMs?: number;
     totalTimeoutMs?: number;

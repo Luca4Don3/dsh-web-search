@@ -709,6 +709,33 @@ export function tidy(text: string): string {
 /** HTML 提取结果可能带标题；其余分支只保证正文。 */
 type ExtractionBase = { markdown: string; title?: string };
 
+/**
+ * 正文提取的召回下限（字符）。
+ *
+ * 借鉴 trafilatura 的 recall escalation：精提取的容器选窄时，正文会短到
+ * 明显不像一篇文章；这时按全文模式再抽一次，通常能捞回被漏掉的段落。
+ * 阈值取 200：短于此的多半是「只剩标题和一句导语」的残缺结果。
+ */
+const MIN_ARTICLE_CHARS = 200;
+
+/**
+ * HTML → Markdown，并在结果明显偏短时做一次召回升级。
+ *
+ * @param html - 原始 HTML。
+ * @param baseUrl - 相对链接的基准地址。
+ * @param check - 阶段间的截止时间/取消检查器。
+ * @returns 精提取结果；只有在全文模式确实更完整时才替换。
+ */
+function extractHtmlWithRecall(html: string, baseUrl: URL | undefined, check?: () => void): ExtractionBase {
+	const primary = htmlToMarkdown(html, baseUrl, check);
+	if (primary.markdown.trim().length >= MIN_ARTICLE_CHARS) return primary;
+	// 精提取几乎没捞到东西：退回全文模式，只在确实更长时采用，
+	// 避免把一篇本来就很短的文章换成带导航噪声的整页文本。
+	const widened = htmlToText(html, check);
+	if (widened.trim().length <= primary.markdown.trim().length) return primary;
+	return { ...(primary.title === undefined ? {} : { title: primary.title }), markdown: widened };
+}
+
 /** HTML → Markdown；代码先隔离，经过其他转换后再恢复，避免解码的 `<T>` 被当作标签。 */
 /**
  * `check` 是截止时间/取消检查器：整个转换是同步流水线，定时器与取消信号
@@ -875,7 +902,7 @@ export function extractContent(body: string, contentType: string, mode: FetchMod
 			: isHtml
 				? mode === "text"
 					? { markdown: htmlToText(body, check) }
-					: htmlToMarkdown(body, baseUrl, check)
+					: extractHtmlWithRecall(body, baseUrl, check)
 				: isText
 					? textToMarkdown(body)
 					: undefined;

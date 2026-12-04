@@ -29,7 +29,8 @@ test("429 与 500 正文超限优先于 HTTP 分类，既不重试也不冷却",
   for (const status of [429, 500]) {
     let exaCalls = 0;
     let tavilyCalls = 0;
-    const engine = core.createSearchEngine({ maxResponseBytes: 128, retries: 1 }, { fetch: async (url) => {
+    // 这条用例要证明「超限不写冷却」，因此关掉通道粘性：否则第二次会先试上一轮的赢家。
+    const engine = core.createSearchEngine({ maxResponseBytes: 128, retries: 1, providerAffinity: false }, { fetch: async (url) => {
       if (String(url).includes("mcp.exa.ai")) {
         exaCalls++;
         return exaCalls === 1 ? new Response("x".repeat(300), { status }) : mcp();

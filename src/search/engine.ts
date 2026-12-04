@@ -126,9 +126,11 @@ const SAFE_MESSAGES: Readonly<Record<string, string>> = {
 
 const DEFAULT_NUM_RESULTS = 8;
 const MAX_TEXT_CHARS = 24_000;
+/** 粘性有效期：赢家在这段时间内继续优先，过期后回到静态顺序。 */
+const STICKY_TTL_MS = 5 * 60 * 1000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.8.2";
+const USER_AGENT = "dsh-web-search/0.9.0";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -245,6 +247,7 @@ function validateOptions(options: EngineOptions): Required<Pick<SearchOptions, "
 		exaMonthlyBudgetUsd: options.exaMonthlyBudgetUsd ?? DEFAULT_EXA_MONTHLY_USD,
 		exaDailyBudgetUsd: options.exaDailyBudgetUsd ?? DEFAULT_EXA_DAILY_USD,
 		billableRequiresBudget: options.billableRequiresBudget ?? false,
+		providerAffinity: options.providerAffinity !== false,
 		anonymousConcurrency: int(options.anonymousConcurrency, 3, 1, 16, "anonymousConcurrency"),
 		anonymousHedge: options.anonymousHedge !== false,
 		...(options.anonymousHedgeDelayMs === undefined
@@ -391,6 +394,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	 */
 	/** 当前这次搜索的计时原点，供通道诊断日志计算相对偏移。 */
 	let runStartedAt = 0;
+	/** 上一次成功的匿名后端与时刻：用于会话内的通道粘性。 */
+	let stickyWinner: { backend: ProviderId; at: number } | undefined;
 	const latencySamples = new Map<string, number[]>();
 	const HEDGE_MIN_SAMPLES = 5;
 	// 实测 exa 匿名通道常在 1.0–2.0 秒返回，800ms 就开始复制几乎每次都白发一条请求；
@@ -549,6 +554,12 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			? [...ANONYMOUS_PROVIDER_ORDER]
 			: getProviderMetadata(provider).supportedTiers.includes("anonymous") ? [provider] : []
 		).filter(available);
+		// 会话粘性：上一次的赢家短时间内在队首，减少「每次都在不同后端之间抖动」。
+		// 只在 auto 模式下生效，显式指定 provider 时保持调用方意图。
+		if (provider === "auto" && settings.providerAffinity && stickyWinner !== undefined && nowMs() - stickyWinner.at <= STICKY_TTL_MS) {
+			const index = anonymous.indexOf(stickyWinner.backend);
+			if (index > 0) anonymous.unshift(...anonymous.splice(index, 1));
+		}
 		// 计费候选先按整体授权筛选，再逐后端按自己的余额筛选：
 		// 没额度的后端完全不进入候选（不发请求、不占一次尝试）；
 		// 有余额的后端留在候选里，等匿名通道冷却或失败时接管。
@@ -1003,6 +1014,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					const ready = prefetched.get(stepKeyOf(step));
 					const result = ready ?? await searchOnce(step, { query, maxResults }, budget, controller.signal, controller, secrets);
 					attempts += result.attempts;
+					// 记录赢家：下一轮同一条通道排到队首（只在 auto 模式生效）。
+					if (step.channel === "free") stickyWinner = { backend: step.backend, at: nowMs() };
 					checkAborted(controller.signal);
 					// 只对成功的 Exa lite 请求记账；写盘失败降级为警告。
 					if (step.backend === "exa" && step.channel === "key" && exaBudget !== undefined) {

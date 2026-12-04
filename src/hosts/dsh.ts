@@ -75,6 +75,8 @@ export const Config: z<any, any> = z.object({
 	anonymousConcurrency: z.number().step(1).min(1).max(16).default(3),
 	/** 是否启用对冲式并发：慢通道到点才复制一条，先返回者胜出。 */
 	anonymousHedge: z.boolean().default(true),
+	/** 是否让上一轮的匿名赢家短时间优先（减少通道抖动）。 */
+	providerAffinity: z.boolean().default(true),
 	/** 固定对冲延迟（毫秒）；留空则用该后端近期成功延迟的 p95。 */
 	anonymousHedgeDelayMs: z.number().step(1).min(0).max(60_000),
 	/** 自建 SearXNG 实例根地址；留空则不启用该提供方。 */
@@ -93,6 +95,7 @@ export interface DshConfig {
   debugTiming?: boolean;
   anonymousConcurrency?: number;
   anonymousHedge?: boolean;
+  providerAffinity?: boolean;
   anonymousHedgeDelayMs?: number;
   timeoutMs?: number;
   totalTimeoutMs?: number;
@@ -457,6 +460,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 	...(config.billableRequiresBudget === undefined ? {} : { billableRequiresBudget: config.billableRequiresBudget }),
 	...(config.anonymousConcurrency === undefined ? {} : { anonymousConcurrency: config.anonymousConcurrency }),
 	...(config.anonymousHedge === undefined ? {} : { anonymousHedge: config.anonymousHedge }),
+					...(config.providerAffinity === undefined ? {} : { providerAffinity: config.providerAffinity }),
 	...(config.anonymousHedgeDelayMs === undefined ? {} : { anonymousHedgeDelayMs: config.anonymousHedgeDelayMs }),
 					...(config.searxngUrl === undefined || config.searxngUrl.trim().length === 0 ? {} : { searxngBaseUrl: config.searxngUrl }),
 					stateDirectory,

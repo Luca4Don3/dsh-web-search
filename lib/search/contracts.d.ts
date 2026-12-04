@@ -52,6 +52,13 @@ export interface SearchOptions {
      */
     readonly billableRequiresBudget?: boolean;
     /**
+     * 是否让上一次的匿名赢家在短时间内优先（默认 true）。
+     *
+     * 借鉴 OpenCode 的 provider affinity：偶尔换了后端之后就稳定用它，
+     * 避免每次搜索在不同通道之间抖动。关掉则始终按静态顺序。
+     */
+    readonly providerAffinity?: boolean;
+    /**
      * 匿名阶段的最大在途请求数（含对冲出来的副本）；1 表示严格串行。
      *
      * 只有在 {@link anonymousHedge} 打开或通道失败补位时才会超过 1；
