@@ -16,6 +16,13 @@ export interface ResolvedTarget {
     /** 已通过校验的地址族。 */
     readonly family: 4 | 6;
 }
+/**
+ * 判断重定向是否降级了传输安全。
+ *
+ * https → http 会让后续跳转暴露在明文链路上，中间人可以直接改写内容；
+ * 反向（http → https）不受影响。
+ */
+export declare function isTlsDowngrade(from: URL, to: URL): boolean;
 /** 文本形式的 IP 是否允许作为抓取目标。 */
 export declare function isPublicIPAddress(value: string): boolean;
 /**
