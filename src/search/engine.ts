@@ -67,6 +67,8 @@ export interface SearchOutcomeResult {
 	readonly warnings: readonly string[];
 	readonly quotaPersistence: "not_initialized" | "persistent" | "memory_only" | "degraded";
 	readonly truncated: boolean;
+	/** 所有通道都正常应答但没有结果：内容说明「没搜到」，来源为空。 */
+	readonly emptyResult?: boolean;
 }
 
 /** 结构化失败记录；宿主可自行格式化，不强制使用同一种文案。 */
@@ -130,7 +132,7 @@ const MAX_TEXT_CHARS = 24_000;
 const STICKY_TTL_MS = 5 * 60 * 1000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.9.3";
+const USER_AGENT = "dsh-web-search/0.10.0";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -829,7 +831,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				return true;
 			})
 			.slice(0, numResults);
-		if (sources.length === 0) throw new BackendError(`${backend} 未返回可用的搜索来源`, "protocol_error");
+		if (sources.length === 0) throw new BackendError(`${backend} 没有可用搜索结果`, "empty_result");
 		return { text, sources: diversifySources(sources, numResults) };
 	}
 
@@ -874,6 +876,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			const candidates = candidatesFor(request, allowBillable, budgetExhausted);
 			const failures: SearchFailure[] = [];
 			const warnings: string[] = [];
+			/** 第一个「应答正常但结果为空」的通道；全灭时据此区分「没搜到」与「全坏」。 */
+			let emptyStep: RouteStep | undefined;
 			let attempts = 0;
 			if (allowBillable && budgetExhausted && settings.billableRequiresBudget) {
 				failures.push({
@@ -1112,6 +1116,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					if (budget.exhausted) throw new BudgetExhaustedError();
 					// 失败的通道同样消耗了一次真实请求，必须计入 attemptCount。
 					attempts += error instanceof BackendError ? ((error as BackendError & { attempts?: number }).attempts ?? 0) : 0;
+					// 记下第一个「正常应答但没结果」的通道：全灭时要把它的身份如实报出来。
+					if (error instanceof BackendError && error.kind === "empty_result" && emptyStep === undefined) emptyStep = step;
 					failures.push({
 						label: stepLabel(step),
 						kind: error instanceof BackendError ? error.kind : "unknown",
@@ -1121,6 +1127,25 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 						...(error instanceof BackendError && error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
 					});
 				}
+			}
+			// 有通道正常应答但结果为空：这是「没搜到」，不是「通道全坏」。
+			// 官方 Search API 明确把空结果数组视为成功，这里对齐同一语义。
+			if (emptyStep !== undefined) {
+				const emptyOutcome: SearchOutcomeResult = {
+					backend: emptyStep.backend,
+					channel: emptyStep.channel,
+					accessTier: emptyStep.channel === "free" ? "anonymous" : "billable",
+					text: "没有找到与该查询相关的结果。",
+					sources: [],
+					attempts,
+					failures,
+					warnings,
+					quotaPersistence: quota.snapshot().persistence,
+					truncated: false,
+					emptyResult: true,
+				};
+				if (cacheKey !== undefined) writeCache(cacheKey, emptyOutcome);
+				return emptyOutcome;
 			}
 			// 累计诊断也要有上限：多通道各带一条长错误时，汇总会成倍膨胀。
 			const label = clipDiagnostic(failures.map((failure) => `${failure.label}[${failure.kind}]: ${failure.message}`).join(" | "), MAX_FAILURE_SUMMARY_CHARS);
@@ -1243,7 +1268,10 @@ function buildBoundedResult(result: SearchOutcomeResult, maxChars: number): Sear
 		}
 		sources.push(item);
 	}
-	if (sources.length === 0) throw new SearchError("OUTPUT_TOO_SMALL");
+	// 空结果是一种成功（官方 Search API 同语义）：只要有明确的「没搜到」说明就允许
+	// 返回 0 条来源，否则调用方会把「查无结果」误读成「输出预算不够」。
+	const emptyButValid = result.emptyResult === true && result.sources.length === 0;
+	if (sources.length === 0 && !emptyButValid) throw new SearchError("OUTPUT_TOO_SMALL");
 	let content: string | undefined;
 	if (remaining > 0 && result.text.length > 0) {
 		// 正文同样走 safeSlice：切在代理对中间会留下孤立码元。

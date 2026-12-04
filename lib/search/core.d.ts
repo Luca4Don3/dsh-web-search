@@ -2,7 +2,14 @@
 import type { SearchSource } from "./contracts.js";
 /** 兼容旧名称：来源结构与内核契约一致。 */
 export type WebSource = SearchSource;
-export type SearchErrorKind = "quota_preflight" | "quota_exhausted" | "rate_limited" | "invalid_key" | "server_error" | "network_error" | "timeout" | "aborted" | "protocol_error" | "response_too_large" | "budget_exhausted";
+export type SearchErrorKind = "quota_preflight" | "quota_exhausted" | "rate_limited" | "invalid_key" | "server_error" | "network_error" | "timeout" | "aborted" | "protocol_error" | "response_too_large" | "budget_exhausted"
+/**
+ * 上游正常应答，但结果集为空。
+ *
+ * 这不等于「通道坏了」：官方 Search API 明确把空结果数组视为成功。
+ * 单独分类才能把「真的没搜到」与「所有通道都失败」区分开。
+ */
+ | "empty_result";
 /** 带分类的错误；请求层回填实际尝试次数。 */
 export declare class BackendError extends Error {
     readonly kind: SearchErrorKind;

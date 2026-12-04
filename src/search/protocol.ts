@@ -109,7 +109,7 @@ export function collectSources(
 		sources.push(source);
 		if (sources.length >= limit) break;
 	}
-	if (sources.length === 0) throw new BackendError(`${backend} 没有可用搜索结果`, "protocol_error");
+	if (sources.length === 0) throw new BackendError(`${backend} 没有可用搜索结果`, "empty_result");
 	return sources;
 }
 /** 兼容 DSH 0.1.x 的按 provider 解析入口。 */

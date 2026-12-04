@@ -21,6 +21,8 @@ export interface SearchOutcomeResult {
     readonly warnings: readonly string[];
     readonly quotaPersistence: "not_initialized" | "persistent" | "memory_only" | "degraded";
     readonly truncated: boolean;
+    /** 所有通道都正常应答但没有结果：内容说明「没搜到」，来源为空。 */
+    readonly emptyResult?: boolean;
 }
 /** 结构化失败记录；宿主可自行格式化，不强制使用同一种文案。 */
 export interface SearchFailure {

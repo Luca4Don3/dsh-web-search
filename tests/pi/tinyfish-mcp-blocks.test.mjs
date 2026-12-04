@@ -66,12 +66,18 @@ test("多个合法结构化块统一去重限量", async () => {
 	});
 });
 
-test("全部介绍或没有来源时为协议错误", async () => {
-	for (const blocks of [["介绍", "后记"], ["介绍", results([])], [results([1]), '{"error":']]) {
+test("全部介绍或没有来源时如实报告没搜到，坏信封仍是协议错误", async () => {
+	// 没有来源但应答正常 → 空结果（成功语义）；信封损坏 → 协议错误。
+	for (const blocks of [["介绍", "后记"], ["介绍", results([])]]) {
 		await withTool(envelope(blocks), async (tool) => {
-			await assert.rejects(execute(tool), /\[protocol_error\]/);
+			const out = await execute(tool);
+			const text = Array.isArray(out.content) ? out.content.map((item) => item?.text ?? "").join("") : String(out.content ?? out.details?.text ?? "");
+			assert.match(text, /没有找到/u);
 		});
 	}
+	await withTool(envelope([results([1]), '{"error":']), async (tool) => {
+		await assert.rejects(execute(tool), /\[protocol_error\]/);
+	});
 });
 
 test("结果前后结构化错误信封不得作为介绍忽略且保留分类", async () => {

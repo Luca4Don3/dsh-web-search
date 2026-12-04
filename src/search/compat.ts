@@ -46,7 +46,7 @@ export function parseProviderResponse(provider: ProviderId, body: string, maxRes
 		throw new BackendError("[quota_exhausted] Exa free MCP rate limit", "quota_exhausted");
 	}
 	const sources = blocks.flatMap((block) => extractSources(block, maxResults)).slice(0, maxResults);
-	if (sources.length === 0) throw new BackendError(`${provider} 未返回可用的搜索来源`, "protocol_error");
+	if (sources.length === 0) throw new BackendError(`${provider} 没有可用搜索结果`, "empty_result");
 	return { sources, content: text, truncated: false };
 }
 

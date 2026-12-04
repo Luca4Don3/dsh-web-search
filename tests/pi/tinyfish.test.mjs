@@ -124,7 +124,10 @@ test("keyless 无结果或返回错误信封时明确失败，不冒充成功", 
 	const tool = setup(fakeStore());
 	await withEnv({}, async () => {
 		await withFetch(() => new Response(mcpEnvelope(JSON.stringify({ query: "x", results: [] })), { status: 200 }), async (calls) => {
-			await assert.rejects(tool.execute("tinyfish-empty", { query: "无结果", provider: "tinyfish" }), /没有可用搜索结果/u);
+			// 空结果不是失败：与官方 Search API 同语义，返回「没搜到」而不是报错。
+			const empty = await tool.execute("tinyfish-empty", { query: "无结果", provider: "tinyfish" });
+			const emptyText = Array.isArray(empty.content) ? empty.content.map((item) => item?.text ?? "").join("") : String(empty.content ?? empty.details?.text ?? "");
+			assert.match(emptyText, /没有找到/u);
 			assert.equal(calls.length, 1);
 		});
 		await withFetch(
