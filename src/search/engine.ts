@@ -132,7 +132,7 @@ const MAX_TEXT_CHARS = 24_000;
 const STICKY_TTL_MS = 5 * 60 * 1000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.10.0";
+const USER_AGENT = "dsh-web-search/0.10.1";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";

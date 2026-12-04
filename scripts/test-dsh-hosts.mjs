@@ -1,7 +1,7 @@
 /** 每个官方宿主使用独立进程、该版 Web/Cordis 与插件自己的运行依赖；不改安装版。 */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,10 @@ const own = createRequire(join(root, "package.json"));
 const hosts = process.argv.slice(2);
 if (!hosts.length) hosts.push(join(root, "node_modules"));
 await mkdir(join(root, ".temp"), { recursive: true });
+// 每次运行都会新建证据目录；先清掉上一轮的，只保留最新一份，避免无限堆积。
+for (const name of await readdir(join(root, ".temp")).catch(() => [])) {
+  if (name.startsWith("dsh-hosts-")) await rm(join(root, ".temp", name), { recursive: true, force: true });
+}
 const run = await mkdtemp(join(root, ".temp", "dsh-hosts-"));
 const results = [];
 for (const [index, modules] of hosts.entries()) {

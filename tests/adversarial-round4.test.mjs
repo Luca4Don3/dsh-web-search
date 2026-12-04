@@ -28,6 +28,8 @@ const run = (html) => extract.extractContent(html, "text/html", "auto", 24_000).
 // 与项目其余测试一致：夹具放项目 .temp/，不进入版本库。
 const ROOT = fileURLToPath(new URL("../.temp/round4-fixtures/", import.meta.url));
 mkdirSync(ROOT, { recursive: true });
+// 夹具只在本次运行内有效：跑完删掉，避免 .temp 里堆积 case-* 目录。
+test.after(() => rmSync(ROOT, { recursive: true, force: true }));
 
 function quotaFixture() {
 	const dir = mkdtempSync(join(ROOT, "case-"));

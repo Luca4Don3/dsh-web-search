@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createSearchEngine } from "../lib/search/engine.js";
 import { createQuotaManager } from "../lib/quota/core.js";
@@ -19,10 +19,18 @@ const hasCode = (code) => (error) => {
   if (code === "TIMEOUT") assert.match(error.message, /\[budget_exhausted\]/);
   return true;
 };
+// 每个用例一个独立状态目录；跑完统一清理，避免 .temp 无限膨胀。
+const createdDirectories = [];
+test.after(async () => {
+  for (const directory of createdDirectories) await rm(directory, { recursive: true, force: true });
+});
+
 async function fixture() {
   const parent = fileURLToPath(new URL("../.temp/", import.meta.url));
   await mkdir(parent, { recursive: true });
-  return mkdtemp(`${parent}failure-cooldown-`);
+  const directory = await mkdtemp(`${parent}failure-cooldown-`);
+  createdDirectories.push(directory);
+  return directory;
 }
 
 // 原实例始终保留到新实例验证结束，防止 dispose 掩盖失败路径的缺陷。

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, access } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, access } from "node:fs/promises";
 import { join } from "node:path";
 import { Context } from "@deepseek-ai/cordis";
 import WebRuntime from "@deepseek-ai/dsh-web";
@@ -9,9 +9,18 @@ import { createSearchEngine } from "../lib/search/engine.js";
 
 const hit = "Title: 离线文档\nURL: https://example.test/docs\nHighlights:\n中文摘要";
 const reply = () => new Response(JSON.stringify({ result: { content: [{ type: "text", text: hit }] } }));
+// 每个用例一个独立状态目录；跑完统一清理，避免 .temp/sdk 无限膨胀。
+const createdDirectories = [];
+test.after(async () => {
+  for (const directory of createdDirectories) await rm(directory, { recursive: true, force: true });
+  await rm(join(process.cwd(), ".temp/sdk"), { recursive: true, force: true });
+});
+
 async function stateDirectory() {
   await mkdir(".temp/sdk", { recursive: true });
-  return mkdtemp(join(process.cwd(), ".temp/sdk/state-"));
+  const directory = await mkdtemp(join(process.cwd(), ".temp/sdk/state-"));
+  createdDirectories.push(directory);
+  return directory;
 }
 
 test("真实宿主 WebRuntime 加载单一聚合提供方，保留已有搜索及抓取", async () => {
