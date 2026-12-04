@@ -90,7 +90,9 @@ test("极小总预算：多个匿名通道均挂起时请求次数与总耗时�
 				return true;
 			});
 			const elapsed = Date.now() - startedAt;
-			assert.ok(getCalls() <= 4, `请求次数 ${getCalls()} 应有界`);
+			// 有界性用「候选总数」表达：retries=0、未授权计费，匿名单次尝试最多 5 家。
+			// 之前的 4 是拍出来的，比真实上限还低一格，CI 上按时序恰好摸到 5 就红了。
+			assert.ok(getCalls() <= 5, `请求次数 ${getCalls()} 超出候选总数，说明存在失控重试`);
 			assert.ok(elapsed < 10_000, `总耗时 ${elapsed}ms 应有界`);
 		}));
 });
