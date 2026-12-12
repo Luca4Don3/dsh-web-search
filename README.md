@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.0-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.1-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -52,9 +52,11 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 安装、更新或重新启用之后必须**完全退出 DSH 再启动**：宿主只在启动时组合 profile，运行中的进程不会重新加载插件条目。报错与处理见「排障」。
 
-顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 精确枚举 `0.2.2-rc.1` 至 `0.2.2-rc.5`、`0.2.3-alpha.2` 至 `0.2.3-alpha.4` 及 `0.3.0-alpha.1`。DSH 安装器按该列表检查当前版本。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0` 与 alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。开发锁文件固定 RC5 测试基线。
+顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 精确枚举三个宿主版本：当前发布线 `0.2.2-rc.5`、预览线最新 `0.2.3-alpha.4` 与 `0.3.0-alpha.1`。DSH 安装器按该列表检查当前版本。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0` 与 alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。开发锁文件固定 RC5 测试基线。
 
-`0.2.2-rc.1` 至 `0.2.2-rc.5` 的既有支持来自 2026-11-19 的官方宿主矩阵。v0.3.5 在隔离的官方 `0.2.2-rc.1`、`0.2.2-rc.5` 和 `0.2.3-alpha.2` 运行时复验搜索／抓取就绪契约，并在后两套宿主验证本地链接。v0.3.6 只增加注册成功的启动日志与排障文档，不改变路由、费用授权、数据路径与宿主契约。
+v0.11.1 起裁剪早期版本支持：不再声明 `0.2.2-rc.1` 至 `0.2.2-rc.4`，也不再声明 `0.2.3-alpha.2`、`0.2.3-alpha.3`。这些版本都已被后续版本取代（RC 系列止于 `rc.5`，alpha 线止于 `alpha.4`），保留它们只会让安装器的版本校验看起来更宽松，而每一版都需要单独维护验证矩阵。仍在上述旧版本上的用户升级 DSH 后即可安装。
+
+历史上 `0.2.2-rc.1` 至 `0.2.2-rc.5` 的支持来自 2026-11-19 的官方宿主矩阵；v0.3.5 曾在隔离的官方 `0.2.2-rc.1`、`0.2.2-rc.5` 和 `0.2.3-alpha.2` 运行时复验搜索／抓取就绪契约，并在后两套宿主验证本地链接。其中 `rc.1` 至 `rc.4` 与 `alpha.2`、`alpha.3` 自 v0.11.1 起不再声明。v0.3.6 只增加注册成功的启动日志与排障文档，不改变路由、费用授权、数据路径与宿主契约。
 
 v0.11.0 复核了 `0.2.3-alpha.4` 与 `0.3.0-alpha.1`：两版的 `WebSearchRequest`／`WebFetchRequest`／`WebProvider` 声明与 RC5 完全一致（唯一差异是宿主内部的 `HarnessError` 改从 `@deepseek-ai/dsh-error` 引入，与提供方无关），官方设置卡所用的六个 primitives 组件也仍然导出。在隔离的 `dsh-web@0.3.0-alpha.1` + `cordis@4.2.0-alpha.4` + `schemastery@3.20.0-alpha.4` 运行时跑通全部 10 条宿主契约用例，因此只放宽版本范围，未改运行时行为。
 
