@@ -59,6 +59,11 @@ async function withIsolatedEnv(vars, fn) {
 		PI_WEB_SEARCH_FREE_COOLDOWN_MS: "0",
 		PI_WEB_SEARCH_TIMEOUT_MS: "1000",
 		TMPDIR: TEMP_DIR,
+		// 用例走真实 fetch 打本机服务：显式关掉环境代理，否则开发者机器上的
+		// HTTP_PROXY（NODE_USE_ENV_PROXY=1）会把 127.0.0.1 也送进代理而失败。
+		NODE_USE_ENV_PROXY: "0",
+		NO_PROXY: "*",
+		no_proxy: "*",
 		...Object.fromEntries(KEY_NAMES.map((name) => [name, `FAKE_RESPONSE_BODY_${name}`])),
 	};
 	for (const [name, value] of Object.entries(vars)) {
