@@ -15,7 +15,7 @@ import { createSecretStore, type SecretStore } from "../auth/credentials.js";
 import { registerAuthCommand } from "./pi-auth-ui.js";
 import { BACKENDS, emptyPlanKeys, resolvePlanKeys } from "../auth/resolve.js";
 import type { ChannelHealth } from "../search/channel-health.js";
-import type { KeyProviderId } from "../search/contracts.js";
+import type { KeyProviderId, ProviderId } from "../search/contracts.js";
 import { getRoutingStatus, readRoutingConfig } from "../search/routing.js";
 import { createQuotaManager } from "../quota/core.js";
 import { safeSlice } from "../shared/truncate.js";
@@ -50,11 +50,35 @@ const WebSearchParams = Type.Object({
 		}),
 	),
 	provider: Type.Optional(
-		Type.Union([Type.Literal("auto"), ...PROVIDER_IDS.map((backend) => Type.Literal(backend))], {
+		Type.Union([Type.Literal("auto"), ...selectableProviders().map((backend) => Type.Literal(backend))], {
 			description: "先按固定顺序尝试所有匿名通道；仅在显式授权后逐个尝试可能计费的 Key 通道。",
 		}),
 	),
 });
+
+/**
+ * 模型可以显式指定的通道。
+ *
+ * 只列出此刻真的能用的通道：匿名通道永远可用；SearXNG 需要自建地址；
+ * 没有匿名能力的（SerpApi）需要密钥。未配置的通道不进入 enum——既省 schema
+ * token，也避免模型「指定了一个根本不存在的通道」时把失败归咎于搜索本身。
+ *
+ * 取值在注册时确定，之后改动密钥需要 /reload 或重启会话。
+ *
+ * @param env - 读取配置的环境；默认进程环境，便于测试注入。
+ * @returns 可指定通道 id，顺序与 PROVIDER_IDS 一致。
+ */
+export function selectableProviders(env: Readonly<Record<string, string | undefined>> = process.env): ProviderId[] {
+	return PROVIDER_IDS.filter((backend) => {
+		if (backend === "searxng") return typeof env.SEARXNG_URL === "string" && env.SEARXNG_URL.trim().length > 0;
+		const meta = getProviderMetadata(backend);
+		if (!meta.supportedTiers.includes("anonymous")) {
+			const key = env[meta.envVar];
+			return typeof key === "string" && key.trim().length > 0;
+		}
+		return true;
+	});
+}
 
 /** 统一创建可被运行时识别的取消错误，不传播底层错误文本。 */
 function createAbortError(): DOMException {

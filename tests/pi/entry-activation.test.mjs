@@ -41,8 +41,8 @@ function setup(initialActive) {
 		setActiveTools(names) { active = [...names]; },
 	};
 	entry.default(pi, { credentialStore, quotaManager });
-	const fire = (event) => {
-		for (const handler of handlers.get(event) ?? []) handler({ type: event });
+	const fire = (event, reason) => {
+		for (const handler of handlers.get(event) ?? []) handler({ type: event, ...(reason === undefined ? {} : { reason }) });
 	};
 	return { tools, commands, active: () => [...active], fire };
 }
@@ -55,7 +55,7 @@ test("入口注册两个工具与认证命令", () => {
 
 test("旧会话恢复缺少 web_fetch 时由 session_start 补齐", () => {
 	const { active, fire } = setup(["read", "bash", "edit", "write", "codemode", "subagent", "web_search"]);
-	fire("session_start");
+	fire("session_start", "resume");
 	assert.ok(active().includes("web_fetch"));
 	assert.ok(active().includes("web_search"));
 	assert.equal(active().filter((name) => name === "web_fetch").length, 1, "不得重复添加");
@@ -64,8 +64,8 @@ test("旧会话恢复缺少 web_fetch 时由 session_start 补齐", () => {
 test("补齐是幂等的，不改变已有顺序", () => {
 	const initial = ["read", "web_search", "bash"];
 	const { active, fire } = setup(initial);
-	fire("session_start");
-	fire("session_start");
+	fire("session_start", "resume");
+	fire("session_start", "resume");
 	assert.deepEqual(active(), ["read", "web_search", "bash", "web_fetch"]);
 });
 
@@ -94,9 +94,32 @@ test("runtime 尚未绑定时抛错被吞掉，后续事件仍能补齐", () => 
 		setActiveTools(names) { active = [...names]; },
 	};
 	entry.default(pi, { credentialStore, quotaManager });
-	const fire = () => { for (const handler of handlers.get("session_start") ?? []) handler({ type: "session_start" }); };
+	const fire = () => { for (const handler of handlers.get("session_start") ?? []) handler({ type: "session_start", reason: "resume" }); };
 	assert.doesNotThrow(fire);
 	available = true;
 	fire();
 	assert.ok(active.includes("web_fetch"));
 });
+
+test("用户在启动配置里关掉的工具，恢复时不会被强制加回", () => {
+	// startup 时 web_search 缺席 = 用户在 defaultTools 里用了 -web_search；
+	// web_fetch 在场，说明它没有被关掉，恢复时仍应保留。
+	const { active, fire } = setup(["read", "bash", "web_fetch"]);
+	fire("session_start", "startup");
+	assert.ok(!active().includes("web_search"), "启动时就该尊重用户的关闭");
+	// 之后的恢复阶段同样不能把它加回来。
+	fire("session_start", "resume");
+	fire("session_tree");
+	assert.ok(!active().includes("web_search"), "恢复不得覆盖用户的显式关闭");
+	// web_fetch 没被关过，恢复时仍按原逻辑补回。
+	assert.ok(active().includes("web_fetch"));
+});
+
+test("启动时两个工具都在，恢复缺失仍会补齐", () => {
+	const { active, fire } = setup(["read", "bash", "web_search", "web_fetch"]);
+	fire("session_start", "startup");
+	fire("session_start", "resume");
+	assert.ok(active().includes("web_search"));
+	assert.ok(active().includes("web_fetch"));
+});
+

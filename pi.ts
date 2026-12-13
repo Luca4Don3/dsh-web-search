@@ -24,12 +24,23 @@ export type PiEntryOptions = WebSearchOptions & WebFetchOptions;
  *
  * Pi 恢复旧会话时会用会话记录里的 `toolsAdded` 覆盖工具集：如果会话创建时
  * `web_fetch` 还不存在，恢复后即使扩展已经注册了它，它也不会被激活。
- * 这里只补本扩展自己的工具，不触碰其他扩展或内置工具。
+ * 但补齐不能盖过用户意图：用户在设置里用 `-web_search` 关掉的工具，
+ * 一旦被这里加回去就等于「关不掉」。因此只在会话是「恢复 / fork」时才补，
+ * 且本进程里记下用户在启动配置中明确缺席的工具，永不补回。
+ *
+ * @param pi - Pi 扩展 API。
+ * @param reason - 会话建立原因，来自 `session_start` 事件。
+ * @param disabled - 本进程内已被用户关掉的工具名。
  */
-function ensureOwnToolsActive(pi: ExtensionAPI): void {
+function ensureOwnToolsActive(pi: ExtensionAPI, reason: string, disabled: Set<string>): void {
 	const wanted = ["web_search", "web_fetch"] as const;
 	const active = pi.getActiveTools();
-	const missing = wanted.filter((name) => !active.includes(name));
+	if (reason !== "resume" && reason !== "fork") {
+		// 当前配置建立的会话：缺席就是用户关掉了它，记下来别再碰。
+		for (const name of wanted) if (!active.includes(name)) disabled.add(name);
+		return;
+	}
+	const missing = wanted.filter((name) => !active.includes(name) && !disabled.has(name));
 	if (missing.length > 0) pi.setActiveTools([...active, ...missing]);
 }
 
@@ -43,15 +54,20 @@ export default function dshWebSearch(pi: ExtensionAPI, options: PiEntryOptions =
 	piWebFetch(pi, options);
 	// 加载阶段 runtime 尚未绑定，getActiveTools 会抛错；等会话事件再补。
 	// session_start 覆盖启动与恢复，session_tree 覆盖 fork / switchSession 后的重新恢复。
-	const restore = (): void => {
+	const disabled = new Set<string>();
+	const restore = (reason: string): void => {
 		try {
-			ensureOwnToolsActive(pi);
+			ensureOwnToolsActive(pi, reason, disabled);
 		} catch {
 			// 事件触发时 runtime 仍不可用：下一个会话事件会重试。
 		}
 	};
-	pi.on("session_start", restore);
-	pi.on("session_tree", restore);
+	pi.on("session_start", (event) => {
+		const reason = typeof (event as { reason?: unknown }).reason === "string" ? String((event as { reason?: unknown }).reason) : "startup";
+		restore(reason);
+	});
+	// session_tree 只在恢复 / fork 之后触发，因此按 resume 处理。
+	pi.on("session_tree", () => restore("resume"));
 }
 
 export { piWebSearch, piWebFetch };
