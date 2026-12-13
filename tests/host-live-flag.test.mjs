@@ -1,13 +1,13 @@
 /** volatile 计费开关：运行时热更新、插件页写回后的读取语义。 */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { createPlugin, readFlag } from "../lib/index.js";
+import { tempDir } from "./helpers/temp.mjs";
 
 async function directory() {
-  await mkdir("state", { recursive: true });
-  return mkdtemp(join(process.cwd(), "state", "test-"));
+  return tempDir(join(process.cwd(), ".temp/state"), "test-");
 }
 
 const json = (body) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
@@ -52,6 +52,21 @@ test("volatile 开关关闭时不读取密钥、不发密钥请求", async () =>
 	await assert.rejects(providers.get("search").search({ query: "关闭" }));
 	assert.equal(reads, 0);
 	assert.equal(seen.some((url) => url.includes("api.exa.ai")), false);
+});
+
+test("volatile 调试开关打开后立即产出计时日志，无需重载插件", async () => {
+	const seen = [];
+	const dir = await directory();
+	let flag = false;
+	const { ctx, providers, fetch } = host(seen);
+	createPlugin({ env: {}, fetch })
+		.apply(ctx, { stateDirectory: dir, retries: 0, timeoutMs: 400, debugTiming: { get: () => flag } });
+	await providers.get("search").search({ query: "关闭" }).catch(() => undefined);
+	await assert.rejects(readFile(join(dir, "timing.log"), "utf8"), "关闭时不得创建计时文件");
+	flag = true;
+	await providers.get("search").search({ query: "打开" }).catch(() => undefined);
+	const log = await readFile(join(dir, "timing.log"), "utf8");
+	assert.match(log, /\[dsh-web-search\] run=\d+ .* exa\/free/u);
 });
 
 test("volatile 开关打开后密钥通道立即生效，无需重建引擎", async () => {

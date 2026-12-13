@@ -4,7 +4,7 @@ import { request } from "node:https";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { pipeline, Readable, type Transform } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import { FetchError, type FetchErrorKind } from "../errors.js";
+import { FetchError } from "../errors.js";
 import { createFetchDeadline } from "./deadline.js";
 import { isTlsDowngrade, resolveFetchTarget, type ResolvedTarget } from "./url-policy.js";
 import { readResponseTextLimited } from "./response-body.js";
@@ -41,7 +41,7 @@ export function buildHeaders(url: URL): Record<string, string> {
 		"accept-language": "zh-CN,zh;q=0.9,en;q=0.8",
 		"accept-encoding": "gzip, deflate, br",
 		// 与搜索内核共用一个标识：合并后不应再对外宣称旧包名与旧版本。
-		"user-agent": "dsh-web-search/0.11.7",
+		"user-agent": "dsh-web-search/0.11.8",
 		host: url.host,
 	};
 }
@@ -274,8 +274,10 @@ export async function httpFetch(input: HttpFetchRequest): Promise<HttpFetchRespo
 		}
 		if (error instanceof FetchError) throw error;
 		// 目标解析的安全分类不得降级成普通网络错误。
-		const kind = (error as { kind?: string } | undefined)?.kind;
-		if (typeof kind === "string") throw new FetchError("目标不可达", kind as FetchErrorKind);
+		// 只透传目标解析的两种分类。其它库里带 `kind` 的错误（例如搜索内核的
+		// rate_limited）若原样拼进 WEB_FETCH_*，会造出契约之外的错误码。
+		const kind = (error as { kind?: unknown } | undefined)?.kind;
+		if (kind === "blocked_url" || kind === "invalid_url") throw new FetchError("目标不可达", kind);
 		throw new FetchError("抓取失败", "network_error");
 	} finally {
 		deadline.dispose();

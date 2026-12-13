@@ -36,6 +36,21 @@ const DEFAULT_NUM_RESULTS = 8;
 /** 模型可见正文上限，超出部分被截断并显式告知模型。 */
 const MAX_TEXT_CHARS = 24_000;
 
+/**
+ * 注册期只能读一次「当前是否授权计费」，用来裁剪 provider 枚举。
+ *
+ * schema 在模块加载时求值，配置非法时不能抛出：那会让整个扩展加载失败，
+ * 连 web_search / web_fetch 都不再注册。退回匿名后，精确的报错由工具调用
+ * 路径给出（那里会指名具体环境变量）。
+ */
+function initialAllowBillable(env: Readonly<Record<string, string | undefined>>): boolean {
+  try {
+    return readRoutingConfig(env).allowBillable;
+  } catch {
+    return false;
+  }
+}
+
 /** 工具参数表。 */
 const WebSearchParams = Type.Object({
 	query: Type.String({
@@ -51,7 +66,7 @@ const WebSearchParams = Type.Object({
 		}),
 	),
 	provider: Type.Optional(
-		Type.Union([Type.Literal("auto"), ...selectableProviders(process.env, { allowBillable: readRoutingConfig(process.env).allowBillable }).map((backend) => Type.Literal(backend))], {
+		Type.Union([Type.Literal("auto"), ...selectableProviders(process.env, { allowBillable: initialAllowBillable(process.env) }).map((backend) => Type.Literal(backend))], {
 			description: "先按固定顺序尝试所有匿名通道；仅在显式授权后逐个尝试可能计费的 Key 通道。",
 		}),
 	),

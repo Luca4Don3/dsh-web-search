@@ -1,18 +1,18 @@
 /** Exa 月度赠金账本：跨月归零、上限跳过与成功记账；不访问网络与真实凭据。 */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { createSearchEngine } from "../lib/search/engine.js";
 import { createExaBudget, estimateExaCostUsd, monthKey } from "../lib/quota/exa-budget.js";
+import { tempDir } from "./helpers/temp.mjs";
 
 const NOV = Date.UTC(2026, 10, 15);
 const json = (body) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 const exaBody = () => json({ results: [{ title: "Exa", url: "https://exa.example/page", highlights: ["摘要"] }] });
 
 async function directory() {
-	await mkdir("state", { recursive: true });
-	return mkdtemp(join(process.cwd(), "state", "test-"));
+	return tempDir(join(process.cwd(), ".temp/state"), "test-");
 }
 
 test("lite 单价与超量结果按分档估算", () => {

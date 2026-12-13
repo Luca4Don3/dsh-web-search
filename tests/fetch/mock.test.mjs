@@ -180,8 +180,6 @@ test("错误分类与可重试标记只依赖固定分类", () => {
 	const network = new errorsModule.FetchError("x", "network_error");
 	assert.equal(network.retryable, true);
 	assert.equal(new errorsModule.FetchError("x", "http_error", { statusCode: 404 }).options.statusCode, 404);
-	assert.equal(errorsModule.toFetchError(new Error("boom")).kind, "network_error");
-	assert.equal(errorsModule.toFetchError(timeout).kind, "timeout");
 });
 
 test("工具不注册任何命令，也不依赖 web-search", () => {

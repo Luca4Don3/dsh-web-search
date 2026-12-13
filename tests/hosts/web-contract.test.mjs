@@ -1,7 +1,8 @@
 /** 官方 Cordis/Web 服务是真实实现；搜索传输为离线替身，抓取只连接临时回环服务器。 */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Context } from "@deepseek-ai/cordis";
@@ -12,8 +13,8 @@ import { readWebFetchConfig } from "./lib/fetch/config.js";
 const hit = "Title: 匿名文档\nURL: https://example.test/docs\nHighlights:\n离线摘要";
 const reply = () => new Response(JSON.stringify({ result: { content: [{ type: "text", text: hit }] } }));
 async function directory() {
-  await mkdir("state", { recursive: true });
-  return mkdtemp(join(process.cwd(), "state", "test-"));
+  // 本文件由 test:hosts 复制到临时舞台目录运行，cwd 与 TMPDIR 都在可丢弃的舞台里。
+  return mkdtemp(join(tmpdir(), "web-contract-state-"));
 }
 function plugin(fetch = async () => reply()) {
   return createPlugin({ env: {}, fetch, resolveKey: async () => { assert.fail("匿名模式不得读取凭据"); } });

@@ -5,7 +5,7 @@
  * 内核只使用模式枚举与结果结构。
  */
 
-/** 内容提取模式：auto 自动判断，article 走正文提取，text 只取纯文本。 */
+/** 内容提取模式：auto 在正文过短时允许退回整页文本，article 只做容器精提取，text 只取纯文本。 */
 export const FETCH_MODES = ["auto", "article", "text"] as const;
 export type FetchMode = (typeof FETCH_MODES)[number];
 
@@ -21,5 +21,4 @@ export interface FetchDetails {
 	truncated?: boolean;
 	redirectCount?: number;
 	durationMs?: number;
-	errorKind?: string;
 }

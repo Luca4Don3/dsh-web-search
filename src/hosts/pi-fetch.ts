@@ -23,7 +23,8 @@ export const WebFetchParams = Type.Object({
 	}),
 	mode: Type.Optional(
 		Type.Union(FETCH_MODES.map((mode) => Type.Literal(mode)), {
-			description: "How to extract the body. Defaults to auto.",
+			description:
+				"How to extract the body: auto may fall back to whole-page text when the main container looks too short; article keeps only the main container; text strips all markup. Defaults to auto.",
 		}),
 	),
 	maxChars: Type.Optional(
@@ -55,7 +56,9 @@ function resolveConfig(override?: () => WebFetchConfig): WebFetchConfig {
 		return config;
 	} catch (error) {
 		if (error instanceof FetchError && error.kind === "remote_blocked") throw error;
-		throw new FetchError("web_fetch 配置无效", "blocked_url", {});
+		// 配置读取的错误文本只含变量名与规则，不含取值：保留它，用户才知道该改哪一个。
+		const named = error instanceof Error && /^PI_WEB_FETCH_[A-Z0-9_]+/u.test(error.message);
+		throw new FetchError(named ? (error as Error).message : "web_fetch 配置无效", "blocked_url", {});
 	}
 }
 

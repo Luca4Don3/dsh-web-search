@@ -323,3 +323,27 @@ test("取消竞速在 abort 监听器内同步抛出的 AbortError 不会逃逸�
 	}
 	assert.deepEqual(uncaught, [], "取消路径不得产生未捕获异常");
 });
+
+test("charset 为空时回退 UTF-8，而不是判成不支持的字符集", async () => {
+	await withServer((request, response) => {
+		response.writeHead(200, { "content-type": "text/plain; charset=" });
+		response.end("中文正文");
+	}, async (base) => {
+		const result = await client.httpFetch({ ...baseRequest(base), resolveTarget: localResolver(base) });
+		assert.equal(result.body, "中文正文");
+	});
+});
+
+test("重定向解析抛出契约外的 kind 时收敛为 network_error", async () => {
+	await withServer((request, response) => send(response, "", 302, { location: "/next" }), async (base) => {
+		const resolver = async (rawUrl) => {
+			const url = new URL(rawUrl);
+			if (url.pathname === "/next") throw Object.assign(new Error("上游错误"), { kind: "rate_limited" });
+			return { url, address: "127.0.0.1", family: 4 };
+		};
+		await assert.rejects(
+			client.httpFetch({ ...baseRequest(base), resolveTarget: resolver }),
+			(error) => error.kind === "network_error",
+		);
+	});
+});

@@ -1,13 +1,12 @@
 /** 启动诊断：注册成功的正向日志，以及日志故障不得影响注册与生命周期。 */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { createPlugin } from "../lib/index.js";
+import { tempDir } from "./helpers/temp.mjs";
 
 async function directory() {
-  await mkdir("state", { recursive: true });
-  return mkdtemp(join(process.cwd(), "state", "test-"));
+  return tempDir(join(process.cwd(), ".temp/state"), "test-");
 }
 
 /** 最小宿主替身：只提供 apply 需要的注册、日志与副作用接口。 */

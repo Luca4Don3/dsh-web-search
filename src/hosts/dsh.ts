@@ -19,21 +19,40 @@ import {
 	type WebSearchResult,
 } from "@deepseek-ai/dsh-web";
 import { homedir } from "node:os";
-import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { AnnotatedSearchResult, DetailedSearchEngine, SearchTimingEvent } from "../search/engine.js";
 import { createSearchEngine, clampResults, renderOutcome, type SearchOutcomeResult } from "../search/engine.js";
 import { getProviderMetadata } from "../search/registry.js";
 import type { ProviderId } from "../search/contracts.js";
 import type { SearchEngine } from "../search/contracts.js";
 import { fetchPage, FetchError, safeDisplayUrl, type FetchDependencies } from "../fetch/index.js";
-import { DEFAULT_TIMEOUT_MS as DEFAULT_FETCH_TIMEOUT_MS, readWebFetchConfig } from "../fetch/config.js";
+import {
+	DEFAULT_MAX_CHARS as DEFAULT_FETCH_MAX_CHARS,
+	DEFAULT_MAX_REDIRECTS as DEFAULT_FETCH_MAX_REDIRECTS,
+	DEFAULT_TIMEOUT_MS as DEFAULT_FETCH_TIMEOUT_MS,
+	readWebFetchConfig,
+} from "../fetch/config.js";
 import { DEFAULT_MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES } from "../shared/response-body.js";
 
 export const name = "web-search";
 export const inject = ["web"];
 export const PROVIDER_ID = "free-first";
 export const FETCH_PROVIDER_ID = "local-first";
+
+/** 已确认创建过日志目录的路径；每个进程只需成功一次。 */
+const logDirectories = new Set<string>();
+
+/** 首次写入前建目录：状态目录可能尚未创建，否则 append 失败会被静默吞掉。 */
+function ensureLogDirectory(logPath: string): void {
+	if (logDirectories.has(logPath)) return;
+	try {
+		mkdirSync(dirname(logPath), { recursive: true, mode: 0o700 });
+		logDirectories.add(logPath);
+	} catch {
+		// 目录建不出来时仍尝试写入；失败不影响搜索。
+	}
+}
 
 /** volatile 布尔既可能是裸布尔，也可能是带 get() 的可观察值。 */
 type VolatileFlag = boolean | { get?: () => unknown } | undefined;
@@ -145,6 +164,7 @@ function logTiming(ctx: { readonly logger?: { info?: (message: string) => void }
 	}
 	// 宿主 logger 在桌面端未必落到可读文件，所以同时追加到状态目录，
 	// 用户和排查者都能直接看。超过上限时只保留后半段。
+	ensureLogDirectory(logPath);
 	try {
 		appendFileSync(logPath, line + "\n", { mode: 0o600 });
 		const { size } = statSync(logPath);
@@ -469,8 +489,12 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					...(dependencies.env === undefined ? {} : { env: dependencies.env }),
 					resolveKey: resolveKey as never,
 					allowBillableLive,
-					// 关闭时回调根本不注册，内核侧也就没有额外开销。
-					...(readFlag(config.debugTiming as never) ? { onTiming: (event) => logTiming(ctx, event, join(stateDirectory, "timing.log")) } : {}),
+					// debugTiming 是 volatile 字段（插件页可实时写回），因此回调始终注册、
+					// 每次事件重读开关；关闭时只多一次布尔读取，不产生任何 I/O。
+					onTiming: (event) => {
+						if (!readFlag(config.debugTiming as never)) return;
+						logTiming(ctx, event, join(stateDirectory, "timing.log"));
+					},
 					...(dependencies.clock === undefined ? {} : { clock: dependencies.clock }),
 				});
 			} catch {
@@ -480,8 +504,8 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			const fetchConfig = readWebFetchConfig({
 				PI_WEB_FETCH_TIMEOUT_MS: String(config.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS),
 				PI_WEB_FETCH_MAX_RESPONSE_BYTES: String(config.fetchMaxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES),
-				PI_WEB_FETCH_MAX_CHARS: String(config.fetchMaxChars ?? 24_000),
-				PI_WEB_FETCH_MAX_REDIRECTS: String(config.fetchMaxRedirects ?? 3),
+				PI_WEB_FETCH_MAX_CHARS: String(config.fetchMaxChars ?? DEFAULT_FETCH_MAX_CHARS),
+				PI_WEB_FETCH_MAX_REDIRECTS: String(config.fetchMaxRedirects ?? DEFAULT_FETCH_MAX_REDIRECTS),
 			});
 			const fetcher = new LocalFirstFetchProvider(fetchConfig);
 			// 只给插件页用：不额外生成「设置 → 内置插件」里的自动页面，避免同一个开关出现两处。

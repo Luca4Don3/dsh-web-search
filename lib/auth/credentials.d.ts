@@ -17,10 +17,11 @@
  * @module pi-web-search-credentials
  */
 import type { ProviderId } from "../search/contracts.js";
+import { MAX_SECRET_CHARS } from "../shared/redact.js";
 /** 与搜索注册表保持一致的凭据后端标识。 */
 export type SecretBackend = ProviderId;
-/** 凭据最长长度；仅接受非空、无空白的 ASCII 可打印 token。 */
-export declare const MAX_SECRET_CHARS = 4096;
+/** 凭据最长长度；仅接受非空、无空白的 ASCII 可打印 token。与脱敏层共用同一常量。 */
+export { MAX_SECRET_CHARS };
 /** 校验凭据，不截断、不规范化，也不包含凭据内容的错误信息。 */
 export declare function isValidSecretValue(value: unknown): value is string;
 /** 系统密钥库的 service 前缀；条目名为 `${SECRET_SERVICE_PREFIX}-${backend}`。 */

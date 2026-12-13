@@ -1,13 +1,12 @@
 /** DSH 凭据域接线：插件页写入的 Exa key 经 ctx.credentials 解析，环境变量优先。 */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { createPlugin, resolveHostKey } from "../lib/index.js";
+import { tempDir } from "./helpers/temp.mjs";
 
 async function directory() {
-  await mkdir("state", { recursive: true });
-  return mkdtemp(join(process.cwd(), "state", "test-"));
+  return tempDir(join(process.cwd(), ".temp/state"), "test-");
 }
 
 /** 最小宿主替身：web 注册表、凭据域与可观测的 Exa 请求。 */

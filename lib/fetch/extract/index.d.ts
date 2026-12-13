@@ -21,16 +21,8 @@ export declare function pickContainer(html: string): string;
  * 对攻击者可控的网页就是平方级的同步耗时。这里改为单次线性标签扫描。
  */
 export declare function extractTitle(html: string): string | undefined;
-/** 去掉标签并解码实体一次。 */
-export declare function stripTags(html: string): string;
 /** 块级边界转成换行，避免标题、段落、列表与表格内容粘连。 */
 export declare function blockify(html: string): string;
-/** `<pre>` 转为 Markdown 围栏代码块，保留代码中的空白与实体解码结果。 */
-export declare function fencedCode(html: string): string;
-/** 转换 HTML 行内代码，保留代码自身空格、制表符与空行。 */
-export declare function inlineCode(html: string): string;
-/** 将链接转为 Markdown；仅允许 http(s)，可选地解析相对地址。 */
-export declare function links(html: string, baseUrl?: URL): string;
 /** 标题转 Markdown 标题，层级最多到 6。 */
 export declare function headings(html: string): string;
 /** 列表项转 Markdown 列表。 */

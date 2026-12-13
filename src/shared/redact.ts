@@ -163,9 +163,13 @@ export function redactSecrets(value: string, secrets: readonly (string | undefin
 	// flexible 阶段也必须**跨全部密钥按长度降序**：短密钥先命中会把长密钥的
 	// 匹配切碎（`%41BCDEFGH` 若先匹配 ABCD，会留下 `***EFGH`）。
 	//
-	// 这里覆盖全部合法密钥长度（内核上限 4096）。早前版本设了 128 字符的静默
-	// 上限，超出者完全跳过编码覆盖——长 token（JWT、自建代理凭据）因此不受保护。
+	// 长度上限是内核允许的最长密钥（4096）。早前版本设了 128 字符的静默上限，
+	// 超出者完全跳过编码覆盖——长 token（JWT、自建代理凭据）因此不受保护。
 	// 实测 630 KB 文本 + 5 个 4096 字符密钥约 44 ms，无需为此降级。
+	//
+	// 下限 4 而不是 1：1–3 字符的「密钥」在正文里通常就是普通单词，
+	// 逐字符转义匹配会把整段文本替换成 ***。标准形态（原文与整体编码）
+	// 仍覆盖全部长度，这里只影响「任意字符被单独转义」的等价表示。
 	const flexible = secrets
 		.filter((secret): secret is string => typeof secret === "string" && secret.length >= 4 && secret.length <= MAX_SECRET_CHARS)
 		.sort((left, right) => right.length - left.length);

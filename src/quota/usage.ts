@@ -1,6 +1,7 @@
 /** Tavily / Firecrawl 官方额度接口的严格离线解析与有界查询。 */
 import { BackendError } from "../search/core.js";
 import { DEFAULT_MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES, readResponseTextLimited } from "../shared/response-body.js";
+import { parseRetryAfter } from "../shared/retry-after.js";
 import type { QuotaBackend } from "./state-store.js";
 
 export type QuotaUnknownReason =
@@ -73,19 +74,6 @@ export function parseFirecrawlUsage(value: unknown): QuotaLookupResult {
 	const remainingCredits = (row.data as Record<string, unknown>).remainingCredits;
 	if (!safeInteger(remainingCredits)) return { state: "unknown", reason: "invalid_response" };
 	return { state: "known", remaining: remainingCredits, eligibility: "not_verified" };
-}
-
-function parseRetryAfter(value: string | null, now: number): number | undefined {
-	if (value === null || value.trim().length === 0) return undefined;
-	const seconds = Number(value.trim());
-	let ms: number;
-	if (Number.isFinite(seconds) && seconds >= 0) ms = Math.ceil(seconds * 1000);
-	else {
-		const timestamp = Date.parse(value);
-		if (!Number.isFinite(timestamp)) return undefined;
-		ms = Math.max(0, timestamp - now);
-	}
-	return Math.min(ms, MAX_RETRY_AFTER_MS);
 }
 
 function unknown(reason: QuotaUnknownReason, retryAfterMs?: number): QuotaLookupResult {
@@ -172,7 +160,7 @@ export async function lookupUsage(input: QuotaLookupInput, options: QuotaLookupO
 			return unknown("timeout");
 		}
 		if (response.status === 429) {
-			const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"), now());
+			const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"), { maxMs: MAX_RETRY_AFTER_MS, now: now() });
 			cancelBody(response);
 			controller.abort();
 			return unknown("rate_limited", retryAfterMs);

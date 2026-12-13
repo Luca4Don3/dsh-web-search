@@ -11,7 +11,7 @@ import { FetchError, type FetchErrorKind } from "./errors.js";
 import { resolveFetchTarget } from "./transport/url-policy.js";
 import { extractContent } from "./extract/index.js";
 import type { FetchMode } from "./params.js";
-import type { WebFetchConfig } from "./config.js";
+import { type WebFetchConfig } from "./config.js";
 export type { WebFetchConfig, FetchErrorKind, FetchMode };
 export { FetchError };
 /** 抓取与提取的依赖；默认走真实实现，测试可整体注入。 */

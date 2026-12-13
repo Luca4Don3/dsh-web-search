@@ -169,7 +169,7 @@ function reportRouting(ctx: ExtensionCommandContext, readStatus: RoutingStatusRe
 		}
 		notify(ctx, lines.join("\n"));
 	} catch {
-		notify(ctx, "路由配置无效，请检查 PI_WEB_SEARCH_ROUTING、PI_WEB_SEARCH_ALLOW_BILLABLE、兼容开关 PI_WEB_SEARCH_ALLOW_PAID 与 PI_WEB_SEARCH_FREE_COOLDOWN_MS。", "error");
+		notify(ctx, "路由配置无效，请检查 PI_WEB_SEARCH_ALLOW_BILLABLE、兼容开关 PI_WEB_SEARCH_ALLOW_PAID 与 PI_WEB_SEARCH_FREE_COOLDOWN_MS。", "error");
 	}
 }
 

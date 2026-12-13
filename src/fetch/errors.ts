@@ -5,7 +5,7 @@
  * 不互相 import，避免升级其中一个破坏另一个。
  */
 
-/** 抓取失败的固定分类；`details.errorKind` 只使用这些值。 */
+/** 抓取失败的固定分类；`FetchError.kind` 只使用这些值。 */
 export type FetchErrorKind =
 	| "invalid_url"
 	| "blocked_url"
@@ -33,10 +33,4 @@ export class FetchError extends Error {
 	get retryable(): boolean {
 		return this.kind === "remote_unavailable" || this.kind === "network_error";
 	}
-}
-
-/** 把未知异常统一收敛为带分类的抓取错误；异常原文不进入分类。 */
-export function toFetchError(error: unknown, fallbackKind: FetchErrorKind = "network_error"): FetchError {
-	if (error instanceof FetchError) return error;
-	return new FetchError("抓取失败", fallbackKind);
 }

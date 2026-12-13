@@ -32,6 +32,10 @@ export function decodeEntities(value: string): string {
 
 function safeCodePoint(value: number): string {
 	if (!Number.isFinite(value) || value < 0 || value > 0x10ffff) return "";
+	// 数字实体能编码控制符与孤立代理项：它们会污染模型可见正文（孤立代理在 UTF-8
+	// 序列化时变成 U+FFFD，NUL 等 C0 控制符还可能破坏下游文本处理），
+	// 因此只放行 \t \n \r 三个空白控制符。
+	if ((value < 0x20 && value !== 0x09 && value !== 0x0a && value !== 0x0d) || (value >= 0xd800 && value <= 0xdfff)) return "";
 	try {
 		return String.fromCodePoint(value);
 	} catch {
@@ -447,15 +451,21 @@ export function extractTitle(html: string): string | undefined {
 		if (key !== "og:title") continue;
 		const content = readAttribute(token.attributes, "content");
 		if (content === undefined) continue;
-		const text = decodeEntities(content.trim());
-		if (text.length > 0) return text;
+		const text = cleanTitle(decodeEntities(content.trim()));
+		if (text !== undefined) return text;
 	}
 	const title = findElementRange(html, "title");
 	if (title !== undefined) {
-		const text = decodeEntities(html.slice(title.contentStart, title.contentEnd).trim());
-		return text.length > 0 ? text : undefined;
+		return cleanTitle(decodeEntities(html.slice(title.contentStart, title.contentEnd).trim()));
 	}
 	return undefined;
+}
+
+/** 标题只用于展示：压平换行并限长，避免整页 og:title 撑大 details 字段。 */
+function cleanTitle(text: string): string | undefined {
+	const collapsed = text.replace(/\s+/gu, " ").trim();
+	if (collapsed.length === 0) return undefined;
+	return collapsed.length > MAX_TITLE_CHARS ? safeSlice(collapsed, MAX_TITLE_CHARS) : collapsed;
 }
 
 /** 标签只扫描一次；未结束的标签不反复回扫剩余内容。 */
@@ -476,11 +486,6 @@ function replaceMarkup(html: string, replace: (tag: string) => string): string {
 
 function stripMarkupRaw(html: string): string {
 	return replaceMarkup(html, () => " ");
-}
-
-/** 去掉标签并解码实体一次。 */
-export function stripTags(html: string): string {
-	return decodeEntities(stripMarkupRaw(html));
 }
 
 /** 块级边界转成换行，避免标题、段落、列表与表格内容粘连。 */
@@ -587,20 +592,6 @@ function restoreTokens(text: string, values: ReadonlyMap<string, string>): strin
 	return text.replace(tokenPattern, (token) => values.get(token) ?? token);
 }
 
-/** `<pre>` 转为 Markdown 围栏代码块，保留代码中的空白与实体解码结果。 */
-export function fencedCode(html: string): string {
-	return replacePairedElements(html, "pre", (inner, attributes) => {
-		const code = codeText(inner);
-		const language = /(?:language|lang)-([\w+-]+)/iu.exec(`${attributes} ${inner}`)?.[1] ?? "";
-		return `\n${fencedValue(code, language)}\n`;
-	});
-}
-
-/** 转换 HTML 行内代码，保留代码自身空格、制表符与空行。 */
-export function inlineCode(html: string): string {
-	return replacePairedElements(html, "code", (inner) => inlineValue(codeText(inner)));
-}
-
 function safeHref(href: string, baseUrl?: URL): string | undefined {
 	const decoded = decodeEntities(href.trim()).replace(/\s/gu, (character) => encodeURIComponent(character));
 	try {
@@ -630,11 +621,6 @@ function convertLinks(html: string, baseUrl?: URL, deferFinalDecode = false): st
 		const outputHref = deferFinalDecode ? protectForFinalDecode(safe) : safe;
 		return `[${outputLabel}](${outputHref})`;
 	});
-}
-
-/** 将链接转为 Markdown；仅允许 http(s)，可选地解析相对地址。 */
-export function links(html: string, baseUrl?: URL): string {
-	return convertLinks(html, baseUrl);
 }
 
 function inlineText(html: string): string {
@@ -709,6 +695,9 @@ export function tidy(text: string): string {
 /** HTML 提取结果可能带标题；其余分支只保证正文。 */
 type ExtractionBase = { markdown: string; title?: string };
 
+/** 展示用标题的长度上限：og:title 由页面控制，不能无界进入 details。 */
+const MAX_TITLE_CHARS = 300;
+
 /**
  * 正文提取的召回下限（字符）。
  *
@@ -752,7 +741,9 @@ export function htmlToMarkdown(html: string, baseUrl?: URL, check?: () => void):
 	const withLinks = convertLinks(isolated.html, baseUrl, true);
 	check?.();
 	const withTables = tables(withLinks);
+	check?.();
 	const withHeadings = headings(withTables);
+	check?.();
 	const withLists = listItems(withHeadings);
 	check?.();
 	const markdown = restoreTokens(tidy(decodeEntities(stripMarkupRaw(blockify(withLists)))), isolated.values);
@@ -826,9 +817,12 @@ function normalizeContentType(contentType: string): { type: string; subtype: str
 	return { type: parts[0] ?? "", subtype: parts[1] ?? "" };
 }
 
-/** 没有内容类型时按内容判断是否 HTML。 */
+/** 没有内容类型时按内容判断是否 HTML；先跳过 BOM、空白与前置注释。 */
 function looksLikeHtml(body: string): boolean {
-	return /^\s*<(?:!doctype html|html|head|body|main|article|div|p)\b/iu.test(body);
+	const stripped = body
+		.replace(/^\uFEFF/u, "")
+		.replace(/^(?:\s|<!--[\s\S]*?-->)+/u, "");
+	return /^<(?:!doctype\s+html|html|head|body|main|article|section|div|p|table|form|header|footer|nav|title|meta|h[1-6])\b/iu.test(stripped);
 }
 
 interface OpenFence {
@@ -892,7 +886,9 @@ export function extractContent(body: string, contentType: string, mode: FetchMod
 	const isHtml = subtype === "html" || subtype === "xhtml+xml" || (type === "" && looksLikeHtml(body));
 	const isMarkdown = subtype === "markdown" || subtype === "x-markdown" || subtype === "md";
 	const isJson = subtype === "json" || subtype.endsWith("+json");
-	const isText = subtype === "plain" || subtype.startsWith("text/");
+	// `subtype` 是 "/" 之后的部分，不含 "text/" 前缀：只查 startsWith 会把
+	// text/csv、text/xml 之类的纯文本判成不支持的类型。
+	const isText = subtype === "plain" || type === "text";
 
 	check?.();
 	const base = isJson
@@ -902,7 +898,10 @@ export function extractContent(body: string, contentType: string, mode: FetchMod
 			: isHtml
 				? mode === "text"
 					? { markdown: htmlToText(body, check) }
-					: extractHtmlWithRecall(body, baseUrl, check)
+					// article 只走容器精提取，不做召回升级；auto 才允许退回整页文本。
+					: mode === "article"
+						? htmlToMarkdown(body, baseUrl, check)
+						: extractHtmlWithRecall(body, baseUrl, check)
 				: isText
 					? textToMarkdown(body)
 					: undefined;

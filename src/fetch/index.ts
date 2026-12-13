@@ -13,7 +13,7 @@ import { httpFetch } from "./transport/http-client.js";
 import { createFetchDeadline } from "./transport/deadline.js";
 import { extractContent } from "./extract/index.js";
 import type { FetchMode } from "./params.js";
-import type { WebFetchConfig } from "./config.js";
+import { MAX_CHARS_LIMIT, type WebFetchConfig } from "./config.js";
 
 export type { WebFetchConfig, FetchErrorKind, FetchMode };
 export { FetchError };
@@ -66,7 +66,7 @@ export async function fetchPage(request: FetchRequest, config: WebFetchConfig, d
 	if (url.length === 0) throw new FetchError("url 不能为空", "invalid_url", {});
 	const mode = request.mode ?? "auto";
 	const maxChars = request.maxChars ?? config.maxChars;
-	if (!Number.isSafeInteger(maxChars) || maxChars < 1 || maxChars > 200_000) {
+	if (!Number.isSafeInteger(maxChars) || maxChars < 1 || maxChars > MAX_CHARS_LIMIT) {
 		throw new FetchError("maxChars 超出允许范围", "invalid_url", {});
 	}
 	if (mode !== "auto" && mode !== "article" && mode !== "text") throw new FetchError("mode 不受支持", "invalid_url", {});

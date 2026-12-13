@@ -1,5 +1,5 @@
 /**
- * DSH 客户端半侧：在「插件 → dsh-websearch → 配置」里管理 Exa API Key、
+ * DSH 客户端半侧：在「插件 → dsh-web-search → 配置」里管理 Exa API Key、
  * 计费开关、本月额度与冷却。
  *
  * 视觉严格对齐 DSH 官方设置页（参考 dsh-client-ui-settings-web-search 的卡片）：
@@ -47,6 +47,8 @@ window.__ModuleLoader__.load({
 			saveFailed: "保存失败，请检查密钥格式或凭据库状态",
 			clearFailed: "清除失败，请稍后重试",
 			billingFailed: "计费开关保存失败，请重试",
+			debugFailed: "调试开关保存失败，请重试",
+			loading: "读取中…",
 			loadFailed: "读取凭据状态失败，可尝试重新打开本页",
 			cooldownCleared: (count) => (count > 0 ? `已清除 ${count} 个通道的冷却` : "当前没有处于冷却的通道"),
 			cooldownFailed: "清除冷却失败，请重试",
@@ -79,6 +81,8 @@ window.__ModuleLoader__.load({
 			saveFailed: "Save failed; check the key format or the credential store",
 			clearFailed: "Clear failed; try again",
 			billingFailed: "Could not save the billing switch; try again",
+			debugFailed: "Could not save the debug switch; try again",
+			loading: "Loading…",
 			loadFailed: "Could not read the credential status; reopen this page",
 			cooldownCleared: (count) => (count > 0 ? `Cleared cooldowns for ${count} channel(s)` : "No channel is cooling down"),
 			cooldownFailed: "Could not clear cooldowns; try again",
@@ -189,7 +193,13 @@ window.__ModuleLoader__.load({
 				if (value.length === 0) { patch({ status: t("empty"), tone: "error" }); return; }
 				patch({ phase: "saving", status: t("saving"), tone: "muted" });
 				try {
-					await props.set(value);
+					const result = await props.set(value);
+					// RemoteResult 的拒绝不抛异常：只有传输失败才 reject，业务拒绝走 {ok:false}。
+					// 忽略它会让只读凭据库、非法字符等场景显示「已保存」并清空用户输入。
+					if (result !== undefined && result !== null && result.ok === false) {
+						patch({ phase: "ready", status: t("saveFailed"), tone: "error" });
+						return;
+					}
 					patch({ phase: "ready", draft: "", status: t("saved"), tone: "ok" });
 					await refresh();
 				} catch {
@@ -199,7 +209,11 @@ window.__ModuleLoader__.load({
 			const onClear = async () => {
 				patch({ phase: "saving", status: t("saving"), tone: "muted" });
 				try {
-					await props.unset();
+					const result = await props.unset();
+					if (result !== undefined && result !== null && result.ok === false) {
+						patch({ phase: "ready", status: t("clearFailed"), tone: "error" });
+						return;
+					}
 					patch({ phase: "ready", draft: "", status: t("cleared"), tone: "ok" });
 					await refresh();
 				} catch {
@@ -222,7 +236,7 @@ window.__ModuleLoader__.load({
 					const saved = await props.setDebugTiming(next);
 					if (saved === false) throw new Error("not saved");
 				} catch {
-					patch({ debugTiming: !next, status: t("billingFailed"), tone: "error" });
+					patch({ debugTiming: !next, status: t("debugFailed"), tone: "error" });
 				}
 			};
 
@@ -237,7 +251,7 @@ window.__ModuleLoader__.load({
 				}
 			};
 
-			const stateLabel = state.phase === "loading" ? t("configured") : state.configured ? t("configured") : t("unset");
+			const stateLabel = state.phase === "loading" ? t("loading") : state.configured ? t("configured") : t("unset");
 			const budget = state.budget;
 			const budgetEmpty = budget !== undefined && (budget.remainingUsd <= 0 || (typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0 && budget.spentTodayUsd >= budget.dailyLimitUsd));
 

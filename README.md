@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.7-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.8-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -10,7 +10,7 @@
 | 抓取 | 向 `ctx.web` 注册提供方 `local-first` | 注册模型工具 `web_fetch` |
 | 密钥菜单 | —（配置来自 Cordis 配置） | `/web-search-auth` 命令 |
 
-匿名顺序为 **Exa → Tavily → Parallel → Firecrawl → TinyFish（keyless）→ SearXNG（自建，配置后启用）**；计费顺序为 **Exa → Tavily → Parallel → Firecrawl → SerpApi**。默认禁止计费，只有显式授权且在匿名通道全部失败后才会尝试密钥通道。TinyFish 只有零凭据匿名通道。
+匿名顺序为 **Exa → Parallel → Tavily → Firecrawl → TinyFish（keyless）→ SearXNG（自建，配置后启用）**；计费顺序为 **Exa → Tavily → Parallel → Firecrawl → SerpApi**。默认禁止计费，只有显式授权且在匿名通道全部失败后才会尝试密钥通道。TinyFish 只有零凭据匿名通道。
 
 ## 结构
 
@@ -52,9 +52,9 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 安装、更新或重新启用之后必须**完全退出 DSH 再启动**：宿主只在启动时组合 profile，运行中的进程不会重新加载插件条目。报错与处理见「排障」。
 
-顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 精确枚举三个宿主版本：当前发布线 `0.2.2-rc.5`、预览线最新 `0.2.3-alpha.4` 与 `0.3.0-alpha.1`。DSH 安装器按该列表检查当前版本。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0` 与 alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。开发锁文件固定 RC5 测试基线。
+顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举八个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1` 与当前发布线 `0.3.0-rc.1`。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，以及 `0.3.0-rc.1` 起使用的稳定版 `4.2.0`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。开发锁文件固定 RC5 测试基线。
 
-声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表是 v0.11.2 的核对结果：RC 线五版全部保留——它们共享同一份提供方契约，本轮在 `rc.5` 上复验；两个 alpha 代次各跑过一次完整的宿主契约矩阵。
+声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5` 与 `0.3.0-rc.1`；`0.2.3-alpha.4`、`0.3.0-alpha.1` 与 `0.3.0-rc.1` 各跑过一次完整的宿主契约矩阵。
 
 | 宿主版本 | 该版本带来的变化 | 对本插件的影响 | 契约 |
 |---|---|---|---|
@@ -140,10 +140,17 @@ pi install "$PWD"
 | `maxResponseBytes` | `5242880` | 解压后响应体上限 |
 | `maxChars` | `24000` | 模型可见正文字符预算 |
 | `retries` | `1` | 网络或服务端错误重试次数 |
+| `anonymousConcurrency` | `3` | 匿名阶段最大在途请求数（含对冲副本），`1` 为严格串行 |
+| `anonymousHedge` | `true` | 是否启用对冲式并发：慢通道到点才复制一条，先返回者胜出 |
+| `anonymousHedgeDelayMs` | 未设置 | 固定对冲延迟（毫秒）；留空时用该后端近期成功延迟的 p95 |
+| `providerAffinity` | `true` | 是否让上一轮的匿名赢家短时间优先，减少通道抖动 |
 | `cooldownOverrideMs` | 未设置 | 冷却覆盖，`0` 禁用冷却 |
 | `stateDirectory` | `$DSH_HOME/config/web-search` | 冷却与额度账本目录 |
 | `cacheTtlMs` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
+| `debugTiming` | `false` | 把每次通道尝试写入宿主日志与 `stateDirectory/timing.log` |
 | `exaMonthlyBudgetUsd` | `10` | Exa 月度赠金额度（美元），用尽后跳过密钥通道 |
+| `exaDailyBudgetUsd` | `1` | Exa 每日计费上限（美元），`0` 表示不设上限 |
+| `billableRequiresBudget` | `false` | 账本余额为 0 时是否连其他计费通道一并停用 |
 | `searxngUrl` | 未设置 | 自建 SearXNG 根地址；留空则不启用该提供方 |
 | `fetchTimeoutMs` | `20000` | 抓取总预算，毫秒 |
 | `fetchMaxResponseBytes` | `5242880` | 抓取解压后响应体上限 |
@@ -162,6 +169,7 @@ pi install "$PWD"
 | `PI_WEB_SEARCH_RETRIES` | `1` | 重试次数，`0..3` |
 | `PI_WEB_SEARCH_FREE_COOLDOWN_MS` | 未设置 | 固定冷却覆盖 |
 | `PI_WEB_SEARCH_CACHE_TTL_MS` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
+| `PI_WEB_SEARCH_ANONYMOUS_HEDGE` | `true` | 匿名阶段是否启用对冲式并发；`0`／`false`／`off`／`no` 关闭 |
 | `PI_WEB_SEARCH_EXA_MONTHLY_USD` | `10` | Exa 月度赠金额度（美元），`0` 表示不限 |
 | `SEARXNG_URL` | 未设置 | 自建 SearXNG 根地址；留空则不启用该提供方 |
 | `PI_WEB_FETCH_TIMEOUT_MS` | `20000` | 抓取总预算 |

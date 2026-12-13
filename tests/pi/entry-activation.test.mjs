@@ -44,7 +44,7 @@ function setup(initialActive) {
 	const fire = (event, reason) => {
 		for (const handler of handlers.get(event) ?? []) handler({ type: event, ...(reason === undefined ? {} : { reason }) });
 	};
-	return { tools, commands, active: () => [...active], fire };
+	return { tools, commands, active: () => [...active], fire, setActive: (names) => { active = [...names]; } };
 }
 
 test("入口注册两个工具与认证命令", () => {
@@ -73,6 +73,15 @@ test("fork 或切换会话后的 session_tree 同样补齐", () => {
 	const { active, fire } = setup(["read", "bash"]);
 	fire("session_tree");
 	assert.deepEqual(active(), ["read", "bash", "web_search", "web_fetch"]);
+});
+
+test("会话中途关掉的工具，树导航不会再加回来", () => {
+	// session_tree 在每次树导航后都会触发，不能把「用户刚关掉的工具」当成陈旧记录补回。
+	const { active, fire, setActive } = setup(["read", "bash", "web_search", "web_fetch"]);
+	fire("session_start", "startup");
+	setActive(["read", "bash", "web_fetch"]);
+	fire("session_tree");
+	assert.deepEqual(active(), ["read", "bash", "web_fetch"]);
 });
 
 test("runtime 尚未绑定时抛错被吞掉，后续事件仍能补齐", () => {
