@@ -72,19 +72,15 @@ export interface ReadOptions {
 	abortRequest?: () => void;
 	/** 解码策略，默认 `utf8`。 */
 	readonly decode?: DecodeStrategy;
-	/** 显式字符集；仅 `declared` 策略使用，省略时从响应头读取。 */
-	readonly charset?: string;
 	readonly errors: ReadErrorFactory;
 	/** `declared` 策略下，解码失败时是否立即失败；默认 true。 */
 	readonly fatalDecode?: boolean;
 }
 
-function getCharset(response: Response, explicit?: string): string {
+function getCharset(response: Response): string {
 	const contentType = response.headers.get("content-type") ?? "";
-	const match = explicit === undefined
-		? /(?:^|;)\s*charset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^;\s]*))/iu.exec(contentType)
-		: undefined;
-	const declared = (explicit ?? match?.[1] ?? match?.[2] ?? match?.[3] ?? "utf-8").trim();
+	const match = /(?:^|;)\s*charset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^;\s]*))/iu.exec(contentType);
+	const declared = (match?.[1] ?? match?.[2] ?? match?.[3] ?? "utf-8").trim();
 	// `charset=` 或 `charset=""` 是服务器少写了一个值，不是未知字符集：
 	// 空串交给 TextDecoder 会抛 RangeError，整篇正文因此丢失。
 	return declared.length > 0 ? declared : "utf-8";
@@ -92,7 +88,7 @@ function getCharset(response: Response, explicit?: string): string {
 
 function decoderFor(response: Response, options: ReadOptions): TextDecoder {
 	if (options.decode !== "declared") return new TextDecoder();
-	const charset = getCharset(response, options.charset);
+	const charset = getCharset(response);
 	// 抓取侧要求未知字符集明确失败；搜索侧不走这条路径，因此不影响其行为。
 	return new TextDecoder(charset, { fatal: options.fatalDecode ?? true });
 }

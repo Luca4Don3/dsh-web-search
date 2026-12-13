@@ -22,8 +22,6 @@ export interface ReadOptions {
     abortRequest?: () => void;
     /** 解码策略，默认 `utf8`。 */
     readonly decode?: DecodeStrategy;
-    /** 显式字符集；仅 `declared` 策略使用，省略时从响应头读取。 */
-    readonly charset?: string;
     readonly errors: ReadErrorFactory;
     /** `declared` 策略下，解码失败时是否立即失败；默认 true。 */
     readonly fatalDecode?: boolean;

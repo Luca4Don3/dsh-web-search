@@ -18,19 +18,17 @@ function abortError(signal?: AbortSignal): FetchError {
 
 /**
  * 读取完整正文并按实际字节数限制大小；失败或超限时不返回部分正文。
- * charset 可显式指定，省略时从响应 content-type 读取，未声明则使用 UTF-8。
+ * 字符集从响应 content-type 读取，未声明或声明为空时使用 UTF-8。
  */
 export async function readResponseTextLimited(
 	response: Response,
 	maxBytes: number,
 	controller?: AbortController,
-	charset?: string,
 ): Promise<string> {
 	return readTextLimited(response, maxBytes, {
 		signal: controller?.signal ?? new AbortController().signal,
 		...(controller === undefined ? {} : { abortRequest: () => controller.abort() }),
 		decode: "declared",
-		...(charset === undefined ? {} : { charset }),
 		errors: {
 			aborted: () => abortError(controller?.signal),
 			tooLarge: () => new FetchError("响应体超过上限", "response_too_large"),

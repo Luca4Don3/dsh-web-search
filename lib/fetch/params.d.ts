@@ -13,7 +13,7 @@ export interface FetchDetails {
     finalUrl?: string;
     title?: string;
     contentType?: string;
-    provider?: "direct" | "jina";
+    provider?: "direct";
     statusCode?: number;
     extractedChars?: number;
     truncated?: boolean;
