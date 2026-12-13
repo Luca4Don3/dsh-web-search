@@ -21,7 +21,7 @@ import { createQuotaManager } from "../quota/core.js";
 import { safeSlice } from "../shared/truncate.js";
 import { createPrivateQuotaStateStore } from "../quota/state-store.js";
 import { clampResults, createSearchEngine, MAX_QUERY_CHARS, renderOutcome, redactSecrets } from "../search/engine.js";
-import { getProviderMetadata, isProviderId, PROVIDER_IDS } from "../search/registry.js";
+import { getProviderMetadata, isProviderId } from "../search/registry.js";
 import { selectableProviders } from "../search/selectable.js";
 import { readMaxResponseBytes } from "../shared/response-body.js";
 import { readSearchRequestConfig } from "../search/config.js";
