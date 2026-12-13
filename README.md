@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.4-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.5-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -65,6 +65,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 | `0.2.2-rc.5` | RC 线收尾版，当前发布线；就绪检查按模型步骤准入工具 | 提供方契约基线 | 10/10 |
 | `0.2.3-alpha.4` | **就绪语义重做**：改为「按 Agent 提供工具」，在 `agent/created` 与 `model/selection`／`request/header` 时以 `searchReady(llmProvider)`／`fetchReady(llmProvider)` 询问，并新增 `readiness.ts` | 本插件不实现 `ready()`，宿主按「匿名提供方默认可接纳」处理；必须在该代次复验 | 10/10 |
 | `0.3.0-alpha.1` | 宿主内部 `HarnessError` 从 `dsh-llm` 移到 `dsh-error`；`schemastery` 升到 3.20；cordis 升到 `4.2.0-alpha.4` | 提供方类型声明逐字相同 | 10/10 |
+| `0.3.0-rc.1` | 0.3.0 的 RC 版，当前发布线；cordis 升到稳定版 `4.2.0` | 提供方类型声明与 alpha.1 逐字相同 | 10/10 |
 
 未声明的只有 `0.2.3-alpha.1`–`alpha.3`：它们的变化都在 `dsh-tool-web` 层（参数错误改为带 `INVALID_ARGS` 的 `ToolArgsError`、DeepSeek 后端改依赖 `dsh-deepseek-auth`），不触达提供方接口，且已被 `alpha.4` 取代。**不是因为会坏而排除，而是因为没有逐个验证**：宁可明确拒绝，也不挂一个没跑过的「支持」。仍在这三个 alpha 上的用户升级到 `alpha.4` 即可安装。
 
