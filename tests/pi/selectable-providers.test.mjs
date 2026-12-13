@@ -1,7 +1,7 @@
 /** provider enum 只列出此刻真的能用的通道，未配置的不进 schema。 */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectableProviders } from "../../lib/hosts/pi.js";
+import { selectableProviders } from "../../lib/search/selectable.js";
 
 test("默认环境只列出匿名通道，不列 SerpApi 与未配置的 SearXNG", () => {
   const ids = selectableProviders({});

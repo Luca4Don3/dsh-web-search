@@ -71,3 +71,4 @@ export function hasAnonymousChannel(provider: unknown): boolean {
 export function supportsKeyChannel(provider: unknown): boolean {
 	return getProviderMetadata(provider).supportedTiers.includes("billable");
 }
+
