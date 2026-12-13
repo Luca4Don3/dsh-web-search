@@ -231,9 +231,22 @@ export function defaultStateDirectory(env: Readonly<Record<string, string | unde
 /** 搜索提供方：把内核结果收敛为 DSH 的 `WebSearchResult`。 */
 export class FreeFirstProvider implements WebSearchProvider {
 	readonly id = PROVIDER_ID;
+	/**
+	 * 显示名与说明是宿主 0.2.2-rc.5 起新增的可选字段：支持的版本在提供方选择器里
+	 * 展示它们，老版本直接忽略、退回显示 id，因此不需要运行时版本判断。
+	 */
+	readonly title = "匿名优先搜索";
+	readonly description = {
+		en: "Free-first search: anonymous channels (Exa, Parallel, Tavily, Firecrawl, TinyFish, SearXNG) run before anything billable; billable channels (Exa, Tavily, Parallel, Firecrawl, SerpApi) run only after billing is allowed and anonymous channels fail.",
+		zh: "匿名优先搜索：先试 Exa、Parallel、Tavily、Firecrawl、TinyFish、SearXNG 等匿名通道；只有显式授权计费、且匿名通道全部失败后才用计费通道。",
+	};
 	private disposed = false;
 
-	constructor(private readonly engine: SearchEngine) {}
+	constructor(
+		private readonly engine: SearchEngine,
+		/** 计费通道的使用记录出口；只写日志，不进入模型可见正文。 */
+		private readonly onKeyedUse?: (result: AnnotatedSearchResult) => void,
+	) {}
 
 	available(): boolean {
 		return !this.disposed;
@@ -254,12 +267,10 @@ export class FreeFirstProvider implements WebSearchProvider {
 				};
 			}
 			const result = await engine.searchAnnotated(query, signal);
-			const note = channelNote(result);
-			const content = note === undefined
-				? result.content
-				: (result.content === undefined ? note : `${note}\n\n${result.content}`);
+			// 计费事实写日志即可：content 是给模型的答案正文，塞通道说明会让它混进回答。
+			if (result.channel === "key") this.onKeyedUse?.(result);
 			return {
-				...(content === undefined ? {} : { content }),
+				...(result.content === undefined ? {} : { content: result.content }),
 				sources: result.sources,
 				truncated: result.truncated,
 			};
@@ -277,19 +288,21 @@ export class FreeFirstProvider implements WebSearchProvider {
 }
 
 /**
- * 计费通道的可见提示。
+ * 把「这次用了计费通道」写进宿主日志。
  *
- * 匿名结果不加任何前缀（常态就是免费，加噪没有收益）；只有真的用了密钥通道时
- * 才写一行，让人和模型都能看出「这次花钱了」，并给出本月额度余量。
+ * 匿名结果不写（常态就是免费）；只有真的用了密钥通道才留一行，
+ * 让人能在诊断里看出花钱了并核对本月额度余量。
  */
-function channelNote(result: AnnotatedSearchResult): string | undefined {
-	if (result.channel !== "key") return undefined;
+function logChannelUse(ctx: { readonly logger?: { info?: (message: string) => void } | undefined }, result: AnnotatedSearchResult): void {
 	const budget = result.exaBudget;
-	if (budget === undefined) return `【通道】${result.backend} · 计费通道`;
-	const spent = budget.spentUsd.toFixed(2);
-	const limit = budget.limitUsd.toFixed(0);
-	const remaining = budget.remainingUsd.toFixed(2);
-	return `【通道】${result.backend} · 计费通道（本月已用 $${spent} / $${limit}，剩余 $${remaining}）`;
+	const detail = budget === undefined
+		? `计费通道 ${result.backend}`
+		: `计费通道 ${result.backend}（本月已用 $${budget.spentUsd.toFixed(2)} / $${budget.limitUsd.toFixed(0)}，剩余 $${budget.remainingUsd.toFixed(2)}）`;
+	try {
+		ctx.logger?.info?.(`[dsh-web-search] ${detail}`);
+	} catch {
+		// 诊断失败不影响搜索。
+	}
 }
 
 /** 对外展示的地址：只保留 origin 与 pathname，不泄露查询串与片段。 */
@@ -304,6 +317,12 @@ function displayUrl(value: string): string {
 /** 抓取提供方：非 2xx 是结果而不是异常，符合 DSH 对抓取层的约定。 */
 export class LocalFirstFetchProvider implements WebFetchProvider {
 	readonly id = FETCH_PROVIDER_ID;
+	/** 见 `FreeFirstProvider.title`：老版本宿主忽略这两个可选字段。 */
+	readonly title = "本地直连抓取";
+	readonly description = {
+		en: "Fetches public URLs directly from this machine: no scripts, no cookies, no credentials, and no remote fallback. Private, loopback and cloud-metadata addresses are refused; a non-2xx response is returned as a result.",
+		zh: "本地直连抓取：不执行网页脚本、不携带 Cookie 或凭据，也没有远程回退；拒绝私有、回环与云元数据地址，非 2xx 响应作为结果返回。",
+	};
 	private disposed = false;
 	/** 在途抓取的取消控制器：卸载时必须一并撤销，否则旧请求仍会返回正文。 */
 	private readonly active = new Set<AbortController>();
@@ -500,7 +519,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			} catch {
 				throw new WebError("插件配置无效", "WEB_SEARCH_INVALID_CONFIG");
 			}
-			const provider = new FreeFirstProvider(engine);
+			const provider = new FreeFirstProvider(engine, (result) => logChannelUse(ctx, result));
 			const fetchConfig = readWebFetchConfig({
 				PI_WEB_FETCH_TIMEOUT_MS: String(config.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS),
 				PI_WEB_FETCH_MAX_RESPONSE_BYTES: String(config.fetchMaxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES),

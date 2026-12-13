@@ -63,9 +63,22 @@ export declare function defaultStateDirectory(env?: Readonly<Record<string, stri
 /** 搜索提供方：把内核结果收敛为 DSH 的 `WebSearchResult`。 */
 export declare class FreeFirstProvider implements WebSearchProvider {
     private readonly engine;
+    /** 计费通道的使用记录出口；只写日志，不进入模型可见正文。 */
+    private readonly onKeyedUse?;
     readonly id = "free-first";
+    /**
+     * 显示名与说明是宿主 0.2.2-rc.5 起新增的可选字段：支持的版本在提供方选择器里
+     * 展示它们，老版本直接忽略、退回显示 id，因此不需要运行时版本判断。
+     */
+    readonly title = "\u533F\u540D\u4F18\u5148\u641C\u7D22";
+    readonly description: {
+        en: string;
+        zh: string;
+    };
     private disposed;
-    constructor(engine: SearchEngine);
+    constructor(engine: SearchEngine, 
+    /** 计费通道的使用记录出口；只写日志，不进入模型可见正文。 */
+    onKeyedUse?: ((result: AnnotatedSearchResult) => void) | undefined);
     available(): boolean;
     search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;
     dispose(): Promise<void>;
@@ -76,6 +89,12 @@ export declare class LocalFirstFetchProvider implements WebFetchProvider {
     /** 传输层依赖：生产用默认实现，测试可注入离线替身。 */
     private readonly dependencies;
     readonly id = "local-first";
+    /** 见 `FreeFirstProvider.title`：老版本宿主忽略这两个可选字段。 */
+    readonly title = "\u672C\u5730\u76F4\u8FDE\u6293\u53D6";
+    readonly description: {
+        en: string;
+        zh: string;
+    };
     private disposed;
     /** 在途抓取的取消控制器：卸载时必须一并撤销，否则旧请求仍会返回正文。 */
     private readonly active;

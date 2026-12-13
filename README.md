@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.8-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.9-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -52,7 +52,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 安装、更新或重新启用之后必须**完全退出 DSH 再启动**：宿主只在启动时组合 profile，运行中的进程不会重新加载插件条目。报错与处理见「排障」。
 
-顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举八个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1` 与当前发布线 `0.3.0-rc.1`。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，以及 `0.3.0-rc.1` 起使用的稳定版 `4.2.0`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。开发锁文件固定 RC5 测试基线。
+顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举八个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1` 与当前发布线 `0.3.0-rc.1`。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，以及 `0.3.0-rc.1` 起使用的稳定版 `4.2.0`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id。开发锁文件固定 RC5 测试基线。
 
 声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5` 与 `0.3.0-rc.1`；`0.2.3-alpha.4`、`0.3.0-alpha.1` 与 `0.3.0-rc.1` 各跑过一次完整的宿主契约矩阵。
 
@@ -240,6 +240,7 @@ dsh-web-search: 已注册搜索提供方 free-first 与抓取提供方 local-fir
 ## 安全与限制
 
 - 未授权计费时不读取任何服务商密钥、凭据库或额度接口。
+- 计费通道的使用只写宿主日志（含本月额度余量），不写入模型可见正文。
 - 授权后一次性解析全部所需密钥，并在正文、来源、details 与落盘内容中统一脱敏。
 - 只能通过环境变量或系统密钥库注入密钥；不提供明文文件回退。
 - 响应体按解压后字节计数上限，超限立即中止请求，不返回部分结果。
