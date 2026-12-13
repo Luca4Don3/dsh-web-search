@@ -30,18 +30,17 @@ import type {
 	SearchRequest,
 	SearchResult,
 	SearchSource,
-	SearchTimingEvent,
 } from "./contracts.js";
 export type { SearchTimingEvent } from "./contracts.js";
 import { buildTinyFishHeaders, buildTinyFishPayload, parseTinyFishResults, TINYFISH_MCP_URL } from "./providers/tinyfish.js";
 import { apiHttpKind, buildApiRequest, isApiBackend, parseApiResponse } from "./search-api.js";
-import { ANONYMOUS_PROVIDER_ORDER, BILLABLE_PROVIDER_ORDER, getProviderMetadata, isProviderId, PROVIDERS } from "./registry.js";
+import { ANONYMOUS_PROVIDER_ORDER, BILLABLE_PROVIDER_ORDER, getProviderMetadata, isProviderId } from "./registry.js";
 import { parseMcpBlocks } from "./mcp-protocol.js";
 import { DEFAULT_MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES, readResponseTextLimited } from "../shared/response-body.js";
 import { parseRetryAfter, RETRY_AFTER_MAX_MS } from "../shared/retry-after.js";
 import { collapseLineBreaks, escapeMarkdownLabel, escapeMarkdownUrl } from "../shared/markdown.js";
 import { safeSlice } from "../shared/truncate.js";
-import { expandSecrets, MAX_SECRET_CHARS, redactSecrets } from "../shared/redact.js";
+import { MAX_SECRET_CHARS, redactSecrets } from "../shared/redact.js";
 import { createQuotaManager, type QuotaChannel } from "../quota/core.js";
 import { createExaBudget, DEFAULT_EXA_DAILY_USD, DEFAULT_EXA_MONTHLY_USD } from "../quota/exa-budget.js";
 import { createPrivateQuotaStateStore } from "../quota/state-store.js";
@@ -132,7 +131,7 @@ const MAX_TEXT_CHARS = 24_000;
 const STICKY_TTL_MS = 5 * 60 * 1000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.11.6";
+const USER_AGENT = "dsh-web-search/0.11.7";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";

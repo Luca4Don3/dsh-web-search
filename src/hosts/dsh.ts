@@ -213,7 +213,7 @@ export class FreeFirstProvider implements WebSearchProvider {
 	readonly id = PROVIDER_ID;
 	private disposed = false;
 
-	constructor(private readonly engine: SearchEngine, private readonly maxChars: number) {}
+	constructor(private readonly engine: SearchEngine) {}
 
 	available(): boolean {
 		return !this.disposed;
@@ -476,7 +476,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			} catch {
 				throw new WebError("插件配置无效", "WEB_SEARCH_INVALID_CONFIG");
 			}
-			const provider = new FreeFirstProvider(engine, config.maxChars ?? 24_000);
+			const provider = new FreeFirstProvider(engine);
 			const fetchConfig = readWebFetchConfig({
 				PI_WEB_FETCH_TIMEOUT_MS: String(config.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS),
 				PI_WEB_FETCH_MAX_RESPONSE_BYTES: String(config.fetchMaxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES),

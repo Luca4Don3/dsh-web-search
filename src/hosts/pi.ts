@@ -15,7 +15,7 @@ import { createSecretStore, type SecretStore } from "../auth/credentials.js";
 import { registerAuthCommand } from "./pi-auth-ui.js";
 import { BACKENDS, emptyPlanKeys, resolvePlanKeys } from "../auth/resolve.js";
 import type { ChannelHealth } from "../search/channel-health.js";
-import type { KeyProviderId, ProviderId } from "../search/contracts.js";
+import type { KeyProviderId } from "../search/contracts.js";
 import { getRoutingStatus, readRoutingConfig } from "../search/routing.js";
 import { createQuotaManager } from "../quota/core.js";
 import { safeSlice } from "../shared/truncate.js";
@@ -51,7 +51,7 @@ const WebSearchParams = Type.Object({
 		}),
 	),
 	provider: Type.Optional(
-		Type.Union([Type.Literal("auto"), ...selectableProviders(process.env).map((backend) => Type.Literal(backend))], {
+		Type.Union([Type.Literal("auto"), ...selectableProviders(process.env, { allowBillable: readRoutingConfig(process.env).allowBillable }).map((backend) => Type.Literal(backend))], {
 			description: "先按固定顺序尝试所有匿名通道；仅在显式授权后逐个尝试可能计费的 Key 通道。",
 		}),
 	),

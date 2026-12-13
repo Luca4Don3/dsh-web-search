@@ -63,10 +63,9 @@ export declare function defaultStateDirectory(env?: Readonly<Record<string, stri
 /** 搜索提供方：把内核结果收敛为 DSH 的 `WebSearchResult`。 */
 export declare class FreeFirstProvider implements WebSearchProvider {
     private readonly engine;
-    private readonly maxChars;
     readonly id = "free-first";
     private disposed;
-    constructor(engine: SearchEngine, maxChars: number);
+    constructor(engine: SearchEngine);
     available(): boolean;
     search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;
     dispose(): Promise<void>;
