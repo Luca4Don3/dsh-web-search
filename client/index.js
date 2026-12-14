@@ -94,11 +94,22 @@ window.__ModuleLoader__.load({
 		 * sectionTitle / field / panel / hint / link。只保留必要的布局，控件由 primitives 提供。
 		 */
 		const CSS = `
-/* 字体跟随系统中文：macOS 用苹方，Windows 退到微软雅黑/思源黑体，其余走系统无衬线。 */
+/* 中文界面字体：macOS 用苹方，Windows 用 MiSans（未安装时退到微软雅黑），
+   其余平台退回系统无衬线。原生 button/input 不继承字体，必须显式重置，
+   否则控件会落回 Arial，与旁边的中文标签不是同一套字形。 */
 .ws-section {
 	display: flex;
 	flex-direction: column;
-	font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+	font-family: "PingFang SC", "MiSans", "MiSans VF", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", system-ui, -apple-system, sans-serif;
+	-webkit-font-smoothing: antialiased;
+}
+.ws-section button,
+.ws-section input,
+.ws-section textarea,
+.ws-section select {
+	font-family: inherit;
+	font-feature-settings: inherit;
+	letter-spacing: inherit;
 }
 .ws-title { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--dsw-alias-label-primary); }
 .ws-desc { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }

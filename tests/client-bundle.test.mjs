@@ -50,6 +50,12 @@ async function mount(bundle, services) {
 	return { dispose: async () => { await client.dispose(); await providers.dispose(); } };
 }
 
+test("面板字体：macOS 用苹方、Windows 用 MiSans，原生控件继承字体", async () => {
+  const source = await readFile(new URL("client/index.js", root), "utf8");
+  assert.match(source, /font-family:\s*"PingFang SC",\s*"MiSans"/u, "字体栈必须先苹方、再 MiSans");
+  assert.match(source, /\.ws-section button,[\s\S]*?font-family:\s*inherit/u, "原生控件必须继承字体");
+});
+
 test("manifest 声明 web 客户端并导出 ./client", async () => {
 	const pkg = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
 	assert.equal(pkg.dsh.client.platform, "web");
