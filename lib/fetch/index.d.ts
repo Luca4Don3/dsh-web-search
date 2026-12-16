@@ -22,6 +22,10 @@ export interface FetchDependencies {
         target: {
             address: string;
             family: 4 | 6;
+            addresses?: readonly {
+                address: string;
+                family: 4 | 6;
+            }[];
         };
         signal?: AbortSignal;
         timeoutMs: number;

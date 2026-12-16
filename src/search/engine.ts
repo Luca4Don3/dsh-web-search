@@ -215,8 +215,8 @@ function stepLabel(step: { backend: ProviderId; channel: "free" | "key" }): stri
 }
 
 /** 搜索把 Retry-After 当作冷却时长，因此上限为 24 小时。 */
-function retryAfterMs(value: string | null): number | undefined {
-	return parseRetryAfter(value, { maxMs: RETRY_AFTER_MAX_MS });
+function retryAfterMs(value: string | null, now?: number): number | undefined {
+	return parseRetryAfter(value, { maxMs: RETRY_AFTER_MAX_MS, ...(now === undefined ? {} : { now }) });
 }
 
 /** 只接受 1..20 的整数结果条数。 */
@@ -751,7 +751,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 						? `${backend} 匿名通道被上游拒绝（HTTP ${response.status}）${detail.length === 0 ? "" : `：${detail}`}`
 						: `${backend} HTTP ${response.status}${detail.length === 0 ? "" : `：${detail}`}`,
 					kind,
-					kind === "rate_limited" ? retryAfterMs(response.headers.get("retry-after")) : undefined,
+					kind === "rate_limited" ? retryAfterMs(response.headers.get("retry-after"), nowMs()) : undefined,
 				);
 				throw denied;
 			}
@@ -924,7 +924,10 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			if (cacheKey !== undefined) {
 				const cached = readCache(cacheKey);
 				if (cached !== undefined && (allowBillable || cached.accessTier === "anonymous")) {
-					return await maybeSpill(cached, cached.text, budget, controller, spill, cleanupSpill);
+					// 缓存命中未发起网络请求：清零 attempts/failures/warnings，避免把上一轮的
+					// 回退诊断或临时写盘警告带进本次结果，也避免宿主重放旧冷却。
+					const hit: SearchOutcomeResult = { ...cached, attempts: 0, failures: [], warnings: [] };
+					return await maybeSpill(hit, hit.text, budget, controller, spill, cleanupSpill);
 				}
 			}
 			// 状态目录不可用（未知文件、权限、平台不支持）只降级为警告，不阻断搜索。

@@ -137,3 +137,19 @@ test("DNS 查询取消立即停止等待并消费迟到拒绝", async () => {
 	rejectLookup(new Error("late DNS rejection"));
 	await new Promise((resolve) => setTimeout(resolve, 10));
 });
+
+test("双栈 DNS 返回多条公网地址时按序去重保留，供传输层回退", async () => {
+	const lookup = async () => [
+		{ address: "127.0.0.1", family: 4 },
+		{ address: "2606:4700:4700::1111", family: 6 },
+		{ address: "1.1.1.1", family: 4 },
+		{ address: "1.1.1.1", family: 4 },
+	];
+	const target = await module_.resolveFetchTarget("https://dualstack.example/", undefined, lookup);
+	assert.equal(target.address, "2606:4700:4700::1111");
+	assert.equal(target.family, 6);
+	assert.deepEqual(target.addresses, [
+		{ address: "2606:4700:4700::1111", family: 6 },
+		{ address: "1.1.1.1", family: 4 },
+	]);
+});
