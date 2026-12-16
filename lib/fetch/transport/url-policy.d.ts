@@ -8,13 +8,20 @@
  * - 解析与校验在同一次操作内完成，返回被校验过的具体地址，随后由传输层绑定该地址建连，
  *   避免「先校验域名、再由 HTTP 客户端重新解析到别的地址」这种 DNS 重绑定窗口。
  */
+/** 单个已通过公网校验的目标 IP 记录。 */
+export interface ResolvedAddress {
+    readonly address: string;
+    readonly family: 4 | 6;
+}
 export interface ResolvedTarget {
     /** 规范化后的原始 URL（不含凭据）。 */
     readonly url: URL;
-    /** 已通过校验的目标 IP 字面量。 */
+    /** 首选已通过校验的目标 IP 字面量。 */
     readonly address: string;
-    /** 已通过校验的地址族。 */
+    /** 首选已通过校验的地址族。 */
     readonly family: 4 | 6;
+    /** 全部已通过校验的公网候选地址（按 DNS 顺序去重），供双栈连接失败时依次回退。 */
+    readonly addresses?: readonly ResolvedAddress[];
 }
 /**
  * 判断重定向是否降级了传输安全。

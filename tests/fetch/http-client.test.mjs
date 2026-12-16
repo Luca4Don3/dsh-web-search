@@ -347,3 +347,35 @@ test("重定向解析抛出契约外的 kind 时收敛为 network_error", async 
 		);
 	});
 });
+
+test("tlsServername 仅对真实域名返回 SNI，IPv4 与 IPv6 字面量均返回 undefined", () => {
+	assert.equal(client.tlsServername("example.com"), "example.com");
+	assert.equal(client.tlsServername("1.1.1.1"), undefined);
+	assert.equal(client.tlsServername("[2606:4700:4700::1111]"), undefined);
+	assert.equal(client.tlsServername("2606:4700:4700::1111"), undefined);
+});
+
+test("首个候选地址建连失败时，自动回退到下一个已校验候选地址", async () => {
+	await withServer((_request, response) => send(response, "fallback ok"), async (base) => {
+		const url = new URL(base);
+		// 先试一个不监听该端口的回环 IPv6（或不可达地址），再回退到实际监听的 127.0.0.1。
+		const target = {
+			url,
+			address: "::1",
+			family: 6,
+			addresses: [
+				{ address: "::1", family: 6 },
+				{ address: "127.0.0.1", family: 4 },
+			],
+		};
+		const result = await client.httpFetch({
+			url,
+			target,
+			timeoutMs: 3_000,
+			maxResponseBytes: 64 * 1024,
+			resolveTarget: localResolver(base),
+		});
+		assert.equal(result.status, 200);
+		assert.equal(result.body, "fallback ok");
+	});
+});

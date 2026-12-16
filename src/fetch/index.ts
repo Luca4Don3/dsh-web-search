@@ -23,7 +23,7 @@ export interface FetchDependencies {
 	resolveTarget?: (url: string, signal?: AbortSignal) => ReturnType<typeof resolveFetchTarget>;
 	fetchPage?: (request: {
 		url: URL;
-		target: { address: string; family: 4 | 6 };
+		target: { address: string; family: 4 | 6; addresses?: readonly { address: string; family: 4 | 6 }[] };
 		signal?: AbortSignal;
 		timeoutMs: number;
 		deadlineMs: number;
@@ -77,7 +77,12 @@ export async function fetchPage(request: FetchRequest, config: WebFetchConfig, d
 		const target = await deadline.run(() => resolveTarget(url, deadline.signal));
 		const fetchPageImpl = dependencies.fetchPage ?? ((input) => httpFetch({
 			url: input.url,
-			target: { url: input.url, address: input.target.address, family: input.target.family },
+			target: {
+				url: input.url,
+				address: input.target.address,
+				family: input.target.family,
+				...(input.target.addresses === undefined ? {} : { addresses: input.target.addresses }),
+			},
 			signal: input.signal,
 			timeoutMs: input.timeoutMs,
 			deadlineMs: input.deadlineMs,

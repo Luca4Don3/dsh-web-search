@@ -24,5 +24,12 @@ export interface HttpFetchResponse {
 }
 /** 只发送固定请求头，不转发调用方任何头。 */
 export declare function buildHeaders(url: URL): Record<string, string>;
+/**
+ * 计算 TLS SNI 的 servername。
+ *
+ * RFC 6066 禁止把 IP 字面量（IPv4 或带方括号的 IPv6）作为 SNI 发送，
+ * Node 24 会发出 DEP0123 警告；只有真实域名才传 servername。
+ */
+export declare function tlsServername(hostname: string): string | undefined;
 /** 带逐跳目标校验与单一绝对截止时间的完整抓取。 */
 export declare function httpFetch(input: HttpFetchRequest): Promise<HttpFetchResponse>;
