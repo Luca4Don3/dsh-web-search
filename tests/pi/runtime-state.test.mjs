@@ -121,3 +121,37 @@ test("授权计费但匿名成功时，无关后端的非法密钥不会阻断�
 		globalThis.fetch = originalFetch;
 	}
 });
+
+test("非 Exa 后端模型可见正文保留 800 字摘要且落盘时必带完整路径，details 仍保持 200 字紧凑预览", async () => {
+	const tool = setupTool();
+	const originalFetch = globalThis.fetch;
+	const longSnippet = `${"前段".repeat(120)}MARKER_BEYOND_200${"后段".repeat(15000)}`;
+	globalThis.fetch = async () => new Response(JSON.stringify({
+		results: [{ url: "https://tavily.example/long", title: "长摘要", content: longSnippet }],
+	}), { headers: { "content-type": "application/json" } });
+	try {
+		await withEnv({ PI_WEB_SEARCH_RETRIES: "0", PI_WEB_SEARCH_ANONYMOUS_HEDGE: "0" }, async () => {
+			const result = await tool.execute("s1", { query: "摘要测试", provider: "tavily" });
+			assert.ok(result.content[0].text.includes("MARKER_BEYOND_200"), "模型可见正文不应被腰斩到 200 字");
+			assert.ok(result.details.sources[0].snippet.length <= 200, "details.sources 仍保持 200 字紧凑预览");
+			assert.equal(result.details.truncated, true);
+			assert.ok(typeof result.details.fullTextPath === "string");
+			assert.ok(result.content[0].text.includes(result.details.fullTextPath), "落盘路径必须出现在模型可见正文中");
+		});
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
+
+test("注册时按当下环境变量动态生成 provider 枚举，不冻结在模块加载时刻", async () => {
+	const saved = process.env.SEARXNG_URL;
+	try {
+		process.env.SEARXNG_URL = "http://127.0.0.1:8080";
+		const tool = setupTool();
+		const literals = tool.parameters.properties.provider.anyOf.map((item) => item.const);
+		assert.ok(literals.includes("searxng"), "注册前设置的 SEARXNG_URL 应进入 provider 枚举");
+	} finally {
+		if (saved === undefined) delete process.env.SEARXNG_URL;
+		else process.env.SEARXNG_URL = saved;
+	}
+});
