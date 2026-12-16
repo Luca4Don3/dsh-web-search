@@ -37,3 +37,25 @@ test("article 只做容器精提取，text 去标签；三种模式都可用", (
   }
   assert.doesNotMatch(extract.extractContent(page, "text/html", "text", 1000).markdown, /<p>/u);
 });
+
+test("主容器过短时 auto 真正跳出窄容器召回整页正文，article 保持严格，text 取整页纯文本", () => {
+  const body = "真正的长正文段落内容。".repeat(25);
+  const html = `<html><body>
+    <nav>站点导航噪声</nav>
+    <textarea><main>表单内伪正文</main></textarea>
+    <main><p>简短导语</p></main>
+    <div class="story"><p>${body}</p></div>
+    <footer>页脚噪声</footer>
+  </body></html>`;
+  const article = extract.extractContent(html, "text/html", "article", 5000).markdown;
+  assert.match(article, /简短导语/u);
+  assert.doesNotMatch(article, /真正的长正文段落内容/u, "article 模式应严格留在主容器内");
+
+  const auto = extract.extractContent(html, "text/html", "auto", 5000).markdown;
+  assert.match(auto, /真正的长正文段落内容/u, "auto 模式在主容器过短时应召回兄弟正文");
+  assert.doesNotMatch(auto, /站点导航噪声|页脚噪声|表单内伪正文/u);
+
+  const text = extract.extractContent(html, "text/html", "text", 5000).markdown;
+  assert.match(text, /真正的长正文段落内容/u, "text 模式应返回整页纯文本");
+  assert.doesNotMatch(text, /站点导航噪声|页脚噪声|表单内伪正文/u);
+});

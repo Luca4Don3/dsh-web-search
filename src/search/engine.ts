@@ -42,7 +42,7 @@ import { collapseLineBreaks, escapeMarkdownLabel, escapeMarkdownUrl } from "../s
 import { safeSlice } from "../shared/truncate.js";
 import { MAX_SECRET_CHARS, redactSecrets } from "../shared/redact.js";
 import { createQuotaManager, type QuotaChannel } from "../quota/core.js";
-import { createExaBudget, DEFAULT_EXA_DAILY_USD, DEFAULT_EXA_MONTHLY_USD } from "../quota/exa-budget.js";
+import { createExaBudget, DEFAULT_EXA_DAILY_USD, DEFAULT_EXA_MONTHLY_USD, isExaDailyExhausted, isExaMonthlyExhausted } from "../quota/exa-budget.js";
 import { createPrivateQuotaStateStore } from "../quota/state-store.js";
 import { lookupUsage } from "../quota/usage.js";
 
@@ -82,6 +82,27 @@ export interface SearchFailure {
 /** 查询长度上限：宿主入口与内核共用一个数值，避免校验时机不一致。 */
 export const MAX_QUERY_CHARS = 2_000;
 
+/**
+ * 跨引擎实例共享的轻量运行时状态（结果缓存、近期延迟样本、匿名通道粘性）。
+ *
+ * 供每次调用动态读取配置并重建引擎的宿主（如 Pi）复用，避免缓存、
+ * p95 自适应对冲与通道粘性在单次调用结束后被丢弃。
+ */
+export interface SearchRuntimeState {
+	readonly resultCache: Map<string, { expiresAt: number; result: SearchOutcomeResult }>;
+	readonly latencySamples: Map<string, number[]>;
+	stickyWinner: { backend: ProviderId; at: number } | undefined;
+}
+
+/** 创建隔离的运行时状态；每个插件注册实例持有一份，测试互不串扰。 */
+export function createSearchRuntimeState(): SearchRuntimeState {
+	return {
+		resultCache: new Map(),
+		latencySamples: new Map(),
+		stickyWinner: undefined,
+	};
+}
+
 export interface EngineOptions extends SearchOptions {
 
 	/**
@@ -92,6 +113,8 @@ export interface EngineOptions extends SearchOptions {
 	 * 否则菜单看到的永远是一份空快照。
 	 */
 	readonly quotaManager?: ReturnType<typeof createQuotaManager>;
+	/** 跨调用复用的内存态（缓存、延迟样本与通道粘性）；不传时随引擎实例独立创建。 */
+	readonly runtimeState?: SearchRuntimeState;
 }
 
 /** 对外错误只包含固定中文诊断与稳定代码，不保留上游异常或因果链。 */
@@ -131,7 +154,7 @@ const MAX_TEXT_CHARS = 24_000;
 const STICKY_TTL_MS = 5 * 60 * 1000;
 const RETRY_BASE_MS = 400;
 const RETRY_MAX_WAIT_MS = 5_000;
-const USER_AGENT = "dsh-web-search/0.11.13";
+const USER_AGENT = "dsh-web-search/0.11.14";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 const PARALLEL_MCP_URL = "https://search.parallel.ai/mcp";
@@ -373,8 +396,9 @@ export interface DetailedSearchEngine extends SearchEngine {
 
 export function createSearchEngine(options: EngineOptions = {}, deps: SearchDependencies = {}): DetailedSearchEngine {
 	const settings = validateOptions(options);
+	const runtime = options.runtimeState ?? createSearchRuntimeState();
 	/** 同进程内的成功结果缓存：重复查询直接复用，省额度也省延迟。 */
-	const resultCache = new Map<string, { expiresAt: number; result: SearchOutcomeResult }>();
+	const resultCache = runtime.resultCache;
 	const CACHE_LIMIT = 64;
 	const nowMs = (): number => deps.clock?.() ?? Date.now();
 	function readCache(key: string): SearchOutcomeResult | undefined {
@@ -402,11 +426,9 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	 * 有机器的真实分布，就不必给对冲延迟拍一个魔法数：样本足够时用 p95，
 	 * 样本不足时退回一个保守默认值。样本只留在内存，重启后重新积累。
 	 */
-	/** 上一次成功的匿名后端与时刻：用于会话内的通道粘性。 */
-	let stickyWinner: { backend: ProviderId; at: number } | undefined;
 	/** 搜索序号：给每次搜索一个并发安全的单调标识。 */
 	let runSequence = 0;
-	const latencySamples = new Map<string, number[]>();
+	const latencySamples = runtime.latencySamples;
 	const HEDGE_MIN_SAMPLES = 5;
 	// 实测 exa 匿名通道常在 1.0–2.0 秒返回，800ms 就开始复制几乎每次都白发一条请求；
 	// 阈值放到 1.5 秒，只有真的慢才对冲。
@@ -558,7 +580,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		const hasBalance = (backend: ProviderId): boolean => {
 			if (backend !== "exa" || exaBudget === undefined) return true;
 			const snapshot = exaBudget.snapshot();
-			return snapshot.remainingUsd > 0 && snapshot.remainingTodayUsd > 0;
+			return !isExaMonthlyExhausted(snapshot) && !isExaDailyExhausted(snapshot);
 		};
 		const anonymous = (provider === "auto"
 			? [...ANONYMOUS_PROVIDER_ORDER]
@@ -566,8 +588,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		).filter(available);
 		// 会话粘性：上一次的赢家短时间内在队首，减少「每次都在不同后端之间抖动」。
 		// 只在 auto 模式下生效，显式指定 provider 时保持调用方意图。
-		if (provider === "auto" && settings.providerAffinity && stickyWinner !== undefined && nowMs() - stickyWinner.at <= STICKY_TTL_MS) {
-			const index = anonymous.indexOf(stickyWinner.backend);
+		if (provider === "auto" && settings.providerAffinity && runtime.stickyWinner !== undefined && nowMs() - runtime.stickyWinner.at <= STICKY_TTL_MS) {
+			const index = anonymous.indexOf(runtime.stickyWinner.backend);
 			if (index > 0) anonymous.unshift(...anonymous.splice(index, 1));
 		}
 		// 计费候选先按整体授权筛选，再逐后端按自己的余额筛选：
@@ -834,6 +856,44 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		return { text, sources: diversifySources(sources, numResults) };
 	}
 
+	/** 落盘与搜索共用同一截止时间、取消信号与活动集合；命中缓存且超长时同样写出新文件。 */
+	async function maybeSpill(
+		outcome: SearchOutcomeResult,
+		text: string,
+		budget: TotalBudget,
+		controller: AbortController,
+		spill?: SpillWriter,
+		cleanupSpill?: (path: string) => void,
+	): Promise<SearchOutcomeResult & { spillPath?: string; spillComplete?: boolean; spillFailed?: boolean }> {
+		if (spill === undefined || text.length <= settings.maxChars) return outcome;
+		// 预算耗尽或已取消时不要启动落盘：那只会产生一次必然被中断的写入，
+		// 还要额外走一遍迟到清理。已取消时仍按取消语义抛出。
+		if (budget.exhausted || isAborted(controller.signal)) {
+			checkAborted(controller.signal);
+			return { ...outcome, spillFailed: true };
+		}
+		// 落盘 promise 只启动一次，超时/取消后仍要把它取回并清理残留文件：
+		// 直接丢弃会让后台写入完成并在磁盘上留下本次结果。
+		const writing = Promise.resolve().then(() => spill(text));
+		try {
+			const written = await withinBudget(writing, budget, controller.signal);
+			return { ...outcome, spillPath: written.path, spillComplete: written.complete };
+		} catch (error) {
+			// 落盘被中断后，后台写入仍可能完成并留下文件。
+			// 取消时先给一次有限等待让写盘自己回滚（通常立即返回），
+			// 超时或关闭导致没赶上时再注册异步回收——两者都不会阻塞取消。
+			if (isAborted(controller.signal)) {
+				await Promise.race([
+					writing.then((late) => cleanupSpill?.(late.path)).catch(() => undefined),
+					new Promise<void>((resolve) => setTimeout(resolve, 50)),
+				]);
+				throw error;
+			}
+			void writing.then((late) => cleanupSpill?.(late.path)).catch(() => undefined);
+			return { ...outcome, spillFailed: true };
+		}
+	}
+
 	async function runSearch(request: SearchRequest, signal?: AbortSignal, spill?: SpillWriter, cleanupSpill?: (path: string) => void): Promise<SearchOutcomeResult & { spillPath?: string; spillComplete?: boolean; spillFailed?: boolean }> {
 		if (disposed) throw new SearchError("DISPOSED");
 		// 本次搜索的计时原点：所有通道日志都是相对它的偏移。
@@ -852,26 +912,36 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		let failed = false;
 		try {
 			checkAborted(controller.signal);
-			// 落盘路径不复用缓存：宿主需要的是这次调用真正写出的正文文件。
-			const cacheKey = settings.cacheTtlMs > 0 && spill === undefined ? `${request.provider ?? "auto"}|${maxResults}|${query}` : undefined;
+			// 计费授权每一轮都重新读取：宿主把它接到可热更新的配置字段。
+			const allowBillable = (deps.allowBillableLive?.() ?? settings.allowBillable) === true;
+			const cacheKey = settings.cacheTtlMs > 0
+				? `${request.provider ?? "auto"}|${maxResults}|${settings.searxngBaseUrl ?? ""}|${query}`
+				: undefined;
 			if (cacheKey !== undefined) {
 				const cached = readCache(cacheKey);
-				if (cached !== undefined) return cached;
+				if (cached !== undefined && (allowBillable || cached.accessTier === "anonymous")) {
+					return await maybeSpill(cached, cached.text, budget, controller, spill, cleanupSpill);
+				}
 			}
 			// 状态目录不可用（未知文件、权限、平台不支持）只降级为警告，不阻断搜索。
 			initializedOnce = true;
 			await withinBudget(Promise.resolve().then(() => quota.initialize()), budget, controller.signal);
 			checkAborted(controller.signal);
-			// 计费授权每一轮都重新读取：宿主把它接到可热更新的配置字段。
-			const allowBillable = (deps.allowBillableLive?.() ?? settings.allowBillable) === true;
-			const keys = allowBillable ? await withinBudget(resolveKeys(controller.signal), budget, controller.signal) : new Map<KeyProviderId, string | undefined>();
-			// 展开一次全部编码形态，后续正文与来源替换都复用这一份列表。
-			// 保存**原始**密钥而不是展开后的变体：redactSecrets 负责展开，
-			// 再把变体喂回去会被二次展开成无意义的形态。
-			const secrets = allowBillable ? [...keys.values()].filter((key): key is string => typeof key === "string" && key.length > 0) : [];
+			// 延迟解析计费密钥：匿名阶段不外发任何凭据，只有在匿名通道全部失败、
+			// 真正要进入计费候选时才解析一次，避免 96% 的匿名命中白跑密钥库子进程，
+			// 也避免无关后端的非法密钥把匿名搜索一并阻断。
+			let keys: Map<KeyProviderId, string | undefined> | undefined;
+			let secrets: string[] = [];
+			const ensureKeys = async (): Promise<Map<KeyProviderId, string | undefined>> => {
+				if (keys !== undefined) return keys;
+				keys = await withinBudget(resolveKeys(controller.signal), budget, controller.signal);
+				// 保存原始密钥而不是展开后的变体：redactSecrets 负责展开。
+				secrets = [...keys.values()].filter((key): key is string => typeof key === "string" && key.length > 0);
+				return keys;
+			};
 			// 账本余额决定计费链是否整体断开；匿名候选永远不受影响。
 			const budgetSpent = exaBudget?.snapshot();
-			const budgetExhausted = budgetSpent !== undefined && (budgetSpent.remainingUsd <= 0 || budgetSpent.remainingTodayUsd <= 0);
+			const budgetExhausted = budgetSpent !== undefined && (isExaMonthlyExhausted(budgetSpent) || isExaDailyExhausted(budgetSpent));
 			const candidates = candidatesFor(request, allowBillable, budgetExhausted);
 			const failures: SearchFailure[] = [];
 			const warnings: string[] = [];
@@ -882,7 +952,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				failures.push({
 					label: "计费通道",
 					kind: "quota_exhausted",
-					message: budgetSpent !== undefined && budgetSpent.remainingTodayUsd <= 0
+					message: budgetSpent !== undefined && isExaDailyExhausted(budgetSpent)
 						? "今日计费额度已用完，整条计费通道已停用（明日自动恢复）"
 						: "本月赠金额度已用完，整条计费通道已停用",
 				});
@@ -896,7 +966,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			 * 并发只发生在匿名阶段：匿名请求不花钱，但要抢时延；计费阶段始终串行，
 			 * 且必须等这里彻底失败后才开始，避免任何一次并发把计费通道意外带上。
 			 */
-			const raceAnonymous = async (steps: RouteStep[]): Promise<{ winner?: { step: RouteStep; result: { text: string; sources: SearchSource[]; attempts: number } }; attempts: number }> => {
+			const raceAnonymous = async (steps: RouteStep[]): Promise<{ winner?: { step: RouteStep; result: { text: string; sources: SearchSource[]; attempts: number } }; attempts: number; budgetExhausted: boolean }> => {
 				const phase = new AbortController();
 				const forward = (): void => phase.abort();
 				controller.signal.addEventListener("abort", forward, { once: true });
@@ -906,6 +976,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				let inflight = 0;
 				let attempts = 0;
 				let finished = false;
+				let budgetHit = false;
 				let timer: ReturnType<typeof setTimeout> | undefined;
 				const clearTimer = (): void => {
 					if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
@@ -918,7 +989,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 							clearTimer();
 							// 胜者已定或全部失败：取消仍在途的副本，别让它们继续占用时延与额度。
 							phase.abort();
-							resolve({ ...(winner === undefined ? {} : { winner }), attempts });
+							resolve({ ...(winner === undefined ? {} : { winner }), attempts, budgetExhausted: budgetHit });
 						};
 						const armHedge = (backend: string): void => {
 							clearTimer();
@@ -932,7 +1003,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 						const pump = (): void => {
 							if (finished) return;
 							// 总预算已耗尽：立刻收口，绝不再起新通道（含对冲副本）。
-							if (budget.exhausted) { finish(undefined); return; }
+							if (budget.exhausted) { budgetHit = true; finish(undefined); return; }
 							if (inflight >= cap || next >= steps.length) {
 								if (inflight === 0 && next >= steps.length) finish(undefined);
 								return;
@@ -957,15 +1028,21 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 										if (inflight === 0) finish(undefined);
 										return;
 									}
+									if (error instanceof BudgetExhaustedError || (error instanceof BackendError && error.kind === "budget_exhausted")) {
+										budgetHit = true;
+										finish(undefined);
+										return;
+									}
 									// 单个通道失败不影响其他通道：记录后立刻补位（快速失败不需要等对冲）。
 									attempts += error instanceof BackendError ? ((error as BackendError & { attempts?: number }).attempts ?? 0) : 0;
+									if (error instanceof BackendError && error.kind === "empty_result" && emptyStep === undefined) emptyStep = step;
 									failures.push({
 										label: stepLabel(step),
 										kind: error instanceof BackendError ? error.kind : "unknown",
 										message: clipDiagnostic(redactSecrets(error instanceof BackendError ? error.message : "未知错误", secrets)),
 										...(error instanceof BackendError && error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
 									});
-									if (budget.exhausted) { finish(undefined); return; }
+									if (budget.exhausted) { budgetHit = true; finish(undefined); return; }
 									pump();
 								},
 							);
@@ -990,8 +1067,9 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			if (hedged) {
 				const race = await raceAnonymous(anonymousSteps);
 				attempts += race.attempts;
+				checkAborted(controller.signal);
 				// 并发阶段同样受总预算约束：耗尽时按超时语义结束，不进入计费阶段。
-				if (budget.exhausted) throw new BudgetExhaustedError();
+				if (budget.exhausted || race.budgetExhausted) throw new BudgetExhaustedError();
 				if (race.winner === undefined) {
 					order = billableSteps;
 				} else {
@@ -1004,7 +1082,11 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			for (const candidate of order) {
 				checkAborted(controller.signal);
 				if (budget.exhausted) throw new BudgetExhaustedError();
-				const apiKey = candidate.channel === "key" ? keys.get(candidate.backend as KeyProviderId) : undefined;
+				let apiKey: string | undefined;
+				if (candidate.channel === "key") {
+					const resolvedKeys = await ensureKeys();
+					apiKey = resolvedKeys.get(candidate.backend as KeyProviderId);
+				}
 				if (candidate.channel === "key" && apiKey === undefined) {
 					failures.push({ label: stepLabel(candidate), kind: "missing_key", message: "未配置密钥，已跳过且未发送请求" });
 					continue;
@@ -1013,11 +1095,11 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				// 日上限先于月上限判断：长冷却会让月额度在一天内被吃掉。
 				if (candidate.channel === "key" && candidate.backend === "exa" && exaBudget !== undefined) {
 					const snapshot = exaBudget.snapshot();
-					if (snapshot.remainingTodayUsd <= 0) {
+					if (isExaDailyExhausted(snapshot)) {
 						failures.push({ label: stepLabel(candidate), kind: "quota_exhausted", message: "Exa 每日计费上限已用完，已跳过且未发送请求（明日自动恢复）" });
 						continue;
 					}
-					if (snapshot.remainingUsd <= 0) {
+					if (isExaMonthlyExhausted(snapshot)) {
 						failures.push({ label: stepLabel(candidate), kind: "quota_exhausted", message: "Exa 月度赠金额度已用完，已跳过且未发送请求" });
 						continue;
 					}
@@ -1028,7 +1110,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					const result = ready ?? await searchOnce(step, { query, maxResults }, budget, controller.signal, controller, secrets, run);
 					attempts += result.attempts;
 					// 记录赢家：下一轮同一条通道排到队首（只在 auto 模式生效）。
-					if (step.channel === "free") stickyWinner = { backend: step.backend, at: nowMs() };
+					if (step.channel === "free") runtime.stickyWinner = { backend: step.backend, at: nowMs() };
 					checkAborted(controller.signal);
 					// 只对成功的 Exa lite 请求记账；写盘失败降级为警告。
 					if (step.backend === "exa" && step.channel === "key" && exaBudget !== undefined) {
@@ -1058,6 +1140,9 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 					}
 					const snapshot = quota.snapshot();
 					if (snapshot.persistence === "degraded") warnings.push(snapshot.persistenceReason ?? "QUOTA_STATE_IO_UNAVAILABLE");
+					const redactedFailures = secrets.length === 0
+						? failures
+						: failures.map((failure) => ({ ...failure, message: clipDiagnostic(redactSecrets(failure.message, secrets)) }));
 					const outcome: SearchOutcomeResult = {
 						backend: step.backend,
 						channel: step.channel,
@@ -1065,42 +1150,13 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 						text,
 						sources,
 						attempts,
-						failures,
+						failures: redactedFailures,
 						warnings,
 						quotaPersistence: snapshot.persistence,
 						truncated: result.text.length > settings.maxChars,
 					};
-					// 落盘与搜索共用同一截止时间、取消信号与活动集合：
-					// 阻塞的写盘会被预算或取消中断，且不会被误判为搜索失败。
 					if (cacheKey !== undefined) writeCache(cacheKey, outcome);
-					if (spill === undefined || text.length <= settings.maxChars) return outcome;
-					// 预算耗尽或已取消时不要启动落盘：那只会产生一次必然被中断的写入，
-					// 还要额外走一遍迟到清理。已取消时仍按取消语义抛出。
-					if (budget.exhausted || isAborted(controller.signal)) {
-						checkAborted(controller.signal);
-						return { ...outcome, spillFailed: true };
-					}
-					// 落盘 promise 只启动一次，超时/取消后仍要把它取回并清理残留文件：
-					// 直接丢弃会让后台写入完成并在磁盘上留下本次结果。
-					const writing = Promise.resolve().then(() => spill(text));
-					let written: { path: string; complete: boolean } | undefined;
-					try {
-						written = await withinBudget(writing, budget, controller.signal);
-						return { ...outcome, spillPath: written.path, spillComplete: written.complete };
-					} catch (error) {
-						// 落盘被中断后，后台写入仍可能完成并留下文件。
-						// 取消时先给一次有限等待让写盘自己回滚（通常立即返回），
-						// 超时或关闭导致没赶上时再注册异步回收——两者都不会阻塞取消。
-						if (isAborted(controller.signal)) {
-							await Promise.race([
-								writing.then((late) => cleanupSpill?.(late.path)).catch(() => undefined),
-								new Promise<void>((resolve) => setTimeout(resolve, 50)),
-							]);
-							throw error;
-						}
-						void writing.then((late) => cleanupSpill?.(late.path)).catch(() => undefined);
-						return { ...outcome, spillFailed: true };
-					}
+					return await maybeSpill(outcome, text, budget, controller, spill, cleanupSpill);
 				} catch (error) {
 					checkAborted(controller.signal);
 					// 预算耗尽立即结束整次调用：不再尝试任何后续通道，也不转成"全部不可用"。
@@ -1146,12 +1202,16 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				if (cacheKey !== undefined) writeCache(cacheKey, emptyOutcome);
 				return emptyOutcome;
 			}
+			// 若后续阶段解析了密钥，统一对全部失败记录（含早期匿名阶段）再做一次脱敏。
+			const redactedFailures = secrets.length === 0
+				? failures
+				: failures.map((failure) => ({ ...failure, message: clipDiagnostic(redactSecrets(failure.message, secrets)) }));
 			// 累计诊断也要有上限：多通道各带一条长错误时，汇总会成倍膨胀。
-			const label = clipDiagnostic(failures.map((failure) => `${failure.label}[${failure.kind}]: ${failure.message}`).join(" | "), MAX_FAILURE_SUMMARY_CHARS);
+			const label = clipDiagnostic(redactedFailures.map((failure) => `${failure.label}[${failure.kind}]: ${failure.message}`).join(" | "), MAX_FAILURE_SUMMARY_CHARS);
 			const error = new SearchError("SEARCH_FAILED", label.length === 0 ? undefined : label);
 			// 失败明细同时挂在错误上：宿主需要据此更新自己的冷却观察面，
 			// 又不必重新解析文案。这里只放已脱敏的结构化字段。
-			(error as SearchError & { failures?: readonly SearchFailure[] }).failures = failures;
+			(error as SearchError & { failures?: readonly SearchFailure[] }).failures = redactedFailures;
 			throw error;
 		} catch (error) {
 			failed = true;

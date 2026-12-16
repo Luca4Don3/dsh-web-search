@@ -8,6 +8,8 @@ export interface SearchRequestConfig {
 	cacheTtlMs: number;
 	/** Exa 月度赠金额度（美元），0 表示不设上限。 */
 	exaMonthlyBudgetUsd: number;
+	/** Exa 每日计费上限（美元），0 表示不设上限；未设置时沿用默认值。 */
+	exaDailyBudgetUsd?: number;
 	/** 自建 SearXNG 根地址；未设置时不启用该提供方。 */
 	searxngBaseUrl?: string;
 	/** 匿名阶段是否启用对冲式并发；PI_WEB_SEARCH_ANONYMOUS_HEDGE=0 可关闭。 */
@@ -43,6 +45,7 @@ function readInteger(env: NodeJS.ProcessEnv, name: string, fallback: number, min
 }
 
 export function readSearchRequestConfig(env: NodeJS.ProcessEnv = process.env): SearchRequestConfig {
+	const hasDailyBudget = env.PI_WEB_SEARCH_EXA_DAILY_USD !== undefined && env.PI_WEB_SEARCH_EXA_DAILY_USD.trim() !== "";
 	return {
 		retries: readInteger(env, "PI_WEB_SEARCH_RETRIES", 1, 0, 3),
 		// 与内核的接受范围保持一致：外层放行的值不应在内核处被二次拒绝。
@@ -50,6 +53,7 @@ export function readSearchRequestConfig(env: NodeJS.ProcessEnv = process.env): S
 		totalTimeoutMs: readInteger(env, "PI_WEB_SEARCH_TOTAL_TIMEOUT_MS", 90_000, 1_000, 600_000),
 		cacheTtlMs: readInteger(env, "PI_WEB_SEARCH_CACHE_TTL_MS", 0, 0, 3_600_000),
 		exaMonthlyBudgetUsd: readUsd(env, "PI_WEB_SEARCH_EXA_MONTHLY_USD", 10),
+		...(hasDailyBudget ? { exaDailyBudgetUsd: readUsd(env, "PI_WEB_SEARCH_EXA_DAILY_USD", 1) } : {}),
 		anonymousHedge: readBoolean(env, "PI_WEB_SEARCH_ANONYMOUS_HEDGE", true),
 		...(typeof env.SEARXNG_URL === "string" && env.SEARXNG_URL.trim().length > 0 ? { searxngBaseUrl: env.SEARXNG_URL.trim() } : {}),
 	};

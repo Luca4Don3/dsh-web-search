@@ -10,9 +10,9 @@ const mcp = (text) => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, resul
 	{ headers: { "content-type": "application/json" } });
 const emptyMcp = () => mcp(JSON.stringify({ results: [] }));
 
-async function run(fetchImpl) {
+async function run(fetchImpl, extra = {}) {
 	const dir = await mkdtemp(join(tmpdir(), "empty-result-"));
-	const engine = createSearchEngine({ allowBillable: false, retries: 0, stateDirectory: dir, totalTimeoutMs: 10_000, anonymousHedge: false },
+	const engine = createSearchEngine({ allowBillable: false, retries: 0, stateDirectory: dir, totalTimeoutMs: 10_000, anonymousHedge: false, ...extra },
 		{ env: {}, resolveKey: async () => undefined, fetch: fetchImpl });
 	try {
 		return await engine.searchAnnotated({ query: "冷门查询" });
@@ -29,6 +29,25 @@ test("所有通道都返回空结果时，是「没搜到」而不是失败", as
 	// 如实报出是哪个通道给出的空结果。
 	assert.equal(result.channel, "free");
 	assert.equal(typeof result.backend, "string");
+});
+
+test("默认对冲路径（anonymousHedge=true）下所有通道均空结果时，同样返回「没搜到」而非失败", async () => {
+	const result = await run(async () => emptyMcp(), { anonymousHedge: true });
+	assert.equal(result.sources.length, 0);
+	assert.match(String(result.content ?? ""), /没有找到/u);
+	assert.equal(result.channel, "free");
+});
+
+test("默认对冲路径下部分空结果仍继续尝试后续通道并采用有效结果", async () => {
+	const result = await run(async (input) => {
+		if (String(input).includes("api.tavily.com")) {
+			return new Response(JSON.stringify({ results: [{ url: "https://ok.example/hedged", title: "ok", content: "摘要" }] }),
+				{ headers: { "content-type": "application/json" } });
+		}
+		return emptyMcp();
+	}, { anonymousHedge: true });
+	assert.equal(result.backend, "tavily");
+	assert.equal(result.sources.length, 1);
 });
 
 test("空结果仍会继续尝试后续通道，且有人给了结果就用它", async () => {

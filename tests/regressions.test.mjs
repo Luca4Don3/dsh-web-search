@@ -75,18 +75,19 @@ test("base64 回显的密钥不会进入搜索结果", async () => {
   const key = "sk-regression-echo-9876543210";
   const encoded = Buffer.from(key, "utf8").toString("base64");
   const body = JSON.stringify({
-    result: { content: [{ type: "text", text: `Title: 回显\nURL: https://leak.test/page\nHighlights:\n${encoded}` }] },
+    results: [{ title: "回显", url: "https://leak.test/page", highlights: [encoded] }],
   });
   const engine = engineMod.createSearchEngine(
     { allowBillable: true, retries: 0 },
     {
       resolveKey: async (provider) => (provider === "exa" ? key : undefined),
       fetch: async (url) =>
-        String(url).includes("mcp.exa.ai") ? new Response(body, { headers: { "content-type": "application/json" } }) : new Response("offline", { status: 503 }),
+        String(url).includes("api.exa.ai") ? new Response(body, { headers: { "content-type": "application/json" } }) : new Response("offline", { status: 503 }),
     },
   );
   try {
     const result = await engine.search({ query: "回显", provider: "exa" });
+    assert.equal(result.accessTier, "billable");
     assert.ok(!JSON.stringify(result).includes(encoded), "base64 编码的密钥泄露到了结果中");
   } finally {
     await engine.dispose();

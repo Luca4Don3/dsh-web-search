@@ -29,6 +29,10 @@ export declare function monthKey(now: number): string;
 export declare function dayKey(now: number): string;
 /** 单次请求的估算花费；非安全整数输入按 1 条结果处理。 */
 export declare function estimateExaCostUsd(maxResults: number): number;
+/** 月度上限为 0 表示不设上限；大于 0 且剩余为 0 时才算耗尽。 */
+export declare function isExaMonthlyExhausted(snapshot: Pick<ExaBudgetSnapshot, "limitUsd" | "remainingUsd">): boolean;
+/** 每日上限为 0 表示不设上限；大于 0 且剩余为 0 时才算耗尽。 */
+export declare function isExaDailyExhausted(snapshot: Pick<ExaBudgetSnapshot, "dailyLimitUsd" | "remainingTodayUsd">): boolean;
 /**
  * 创建账本；目录不可写时退化为内存账本（当月仍然生效，重启后清零）。
  *

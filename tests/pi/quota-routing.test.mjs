@@ -95,7 +95,7 @@ async function preflightManager(backend, credential, remaining, options = {}) {
 	return manager;
 }
 
-test("授权后的匿名成功不查询余额；解析凭据用于脱敏，但不发送带凭据请求", async () => {
+test("授权后的匿名成功不查询余额，也不触发任何系统密钥库读取", async () => {
 	const storeReads = [];
 	const tool = setup({ store: createStore({ exa: fakeKey("exa") }, storeReads) });
 	await withEnv({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true", EXA_API_KEY: fakeKey("exa") }, async () => {
@@ -105,7 +105,7 @@ test("授权后的匿名成功不查询余额；解析凭据用于脱敏，但�
 			assert.equal(result.details.channel, "free");
 			assert.equal(calls.length, 1);
 			assert.ok(!isAuthorized(calls[0]), "匿名成功前不得发送任何带凭据的请求");
-			assert.deepEqual(storeReads, ["parallel", "tavily", "firecrawl", "serpapi"], "授权时为脱敏解析全部后端，未配置环境变量的部分回落到密钥库");
+			assert.deepEqual(storeReads, [], "匿名成功时延迟解析密钥，不触碰系统密钥库");
 		});
 	});
 });

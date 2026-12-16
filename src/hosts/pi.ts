@@ -13,14 +13,14 @@ import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { Type } from "typebox";
 import { createSecretStore, type SecretStore } from "../auth/credentials.js";
 import { registerAuthCommand } from "./pi-auth-ui.js";
-import { BACKENDS, emptyPlanKeys, resolvePlanKeys } from "../auth/resolve.js";
+import { KEY_BACKENDS, resolveBackendKey } from "../auth/resolve.js";
 import type { ChannelHealth } from "../search/channel-health.js";
 import type { KeyProviderId } from "../search/contracts.js";
 import { getRoutingStatus, readRoutingConfig } from "../search/routing.js";
 import { createQuotaManager } from "../quota/core.js";
 import { safeSlice } from "../shared/truncate.js";
 import { createPrivateQuotaStateStore } from "../quota/state-store.js";
-import { clampResults, createSearchEngine, MAX_QUERY_CHARS, renderOutcome, redactSecrets } from "../search/engine.js";
+import { clampResults, createSearchEngine, createSearchRuntimeState, MAX_QUERY_CHARS, renderOutcome, redactSecrets } from "../search/engine.js";
 import { getProviderMetadata, isProviderId } from "../search/registry.js";
 import { selectableProviders } from "../search/selectable.js";
 import { readMaxResponseBytes } from "../shared/response-body.js";
@@ -76,42 +76,6 @@ const WebSearchParams = Type.Object({
 /** 统一创建可被运行时识别的取消错误，不传播底层错误文本。 */
 function createAbortError(): DOMException {
 	return new DOMException("web_search aborted", "AbortError");
-}
-
-/** 预算耗尽的统一错误：与内核保持同一分类标记，宿主可见。 */
-function budgetExhaustedError(): Error {
-	const error = new Error("整次搜索的总时间预算已用尽 [budget_exhausted]");
-	(error as { code?: string }).code = "TIMEOUT";
-	return error;
-}
-
-/**
- * 用剩余预算约束只受外部取消影响的异步阶段（凭据解析）。
- *
- * 与内核的 `withinBudget` 同义：先到期者胜出，取消优先于预算；
- * 输掉竞争的一方继续在后台推进，其迟到拒绝必须被消费。
- */
-async function withinDeadline<T>(promise: Promise<T>, totalMs: number, signal?: AbortSignal): Promise<T> {
-	if (signal?.aborted === true) {
-		void promise.catch(() => undefined);
-		throw createAbortError();
-	}
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let onAbort: (() => void) | undefined;
-	const expire = new Promise<never>((_resolve, reject) => {
-		timer = setTimeout(() => reject(budgetExhaustedError()), totalMs);
-		onAbort = () => reject(createAbortError());
-		signal?.addEventListener("abort", onAbort, { once: true });
-	});
-	try {
-		return await Promise.race([promise, expire]);
-	} catch (error) {
-		void promise.catch(() => undefined);
-		throw error;
-	} finally {
-		clearTimeout(timer);
-		if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
-	}
 }
 
 /** 取消状态可在异步等待期间改变，每次检查都重新读取。 */
@@ -170,6 +134,8 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 			stateStore: createPrivateQuotaStateStore(piStateDirectory()),
 			...(options.quotaClock === undefined ? {} : { clock: options.quotaClock }),
 		});
+	// 跨调用复用结果缓存、延迟样本与通道粘性；按插件实例隔离，测试互不串扰。
+	const runtimeState = createSearchRuntimeState();
 	registerAuthCommand(pi, store, () => getRoutingStatus(
 		readRoutingConfig(),
 		channelHealth?.snapshot().channels ?? [],
@@ -201,27 +167,6 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 			const requestConfig = readSearchRequestConfig();
 			const maxResponseBytes = readMaxResponseBytes();
 
-			// 整次调用只有一个绝对截止时间：凭据解析、搜索与收尾都从它倒扣。
-			// 各阶段分别计时会让总耗时翻倍（凭据用满一轮，引擎再拿满一轮）。
-			//
-			// 用单调时钟锚定：墙钟回拨不能把预算变长。这里不把过期值提升为
-			// 一毫秒——那会让已经过期的调用仍然派发一次真实请求。
-			const startedAt = performance.now();
-			const remainingMs = (): number => requestConfig.totalTimeoutMs - (performance.now() - startedAt);
-			const requireBudget = (): number => {
-				const left = remainingMs();
-				if (left <= 0) throw budgetExhaustedError();
-				// 单调时钟返回浮点毫秒，而内核按整数校验参数：向上取整后交出去。
-				return Math.ceil(left);
-			};
-
-			// 未授权计费时绝不读取密钥环境变量或系统密钥库。
-			const keys = routing.allowBillable
-				? await withinDeadline(resolvePlanKeys(provider, store, signal), requireBudget(), signal)
-				: emptyPlanKeys();
-			if (isAborted(signal)) throw createAbortError();
-			const secrets = BACKENDS.map((backend) => keys[backend]);
-
 			// 兼容旧式通道健康状态：注入时先按它短路，避免冷却期仍然发请求。
 			if (channelHealth !== undefined) {
 				const candidate = provider === "auto" ? "exa" : provider;
@@ -232,19 +177,27 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 				}
 			}
 
-			// 凭据阶段可能耗掉大部分预算：进入搜索前再核实一次同一绝对截止时间。
-			const budget = requireBudget();
+			// 仅在匿名通道全部失败、进入计费阶段时才延迟解析密钥；记录本次解析到的凭据供外层统一脱敏。
+			const secrets: string[] = [];
+			const keyProviders = (provider === "auto"
+				? KEY_BACKENDS
+				: KEY_BACKENDS.filter((backend) => backend === provider)) as readonly KeyProviderId[];
+			const exaDailyBudgetUsd = requestConfig.exaDailyBudgetUsd !== undefined
+				? requestConfig.exaDailyBudgetUsd
+				: requestConfig.exaMonthlyBudgetUsd === 0 ? 0 : undefined;
 			const engine = createSearchEngine({
-				// 复用常驻管理器：菜单与本次搜索必须看到同一份冷却状态。
+				// 复用常驻管理器与运行时状态：菜单、缓存、p95 延迟与通道粘性跨调用连续生效。
 				quotaManager,
+				runtimeState,
 				allowBillable: routing.allowBillable,
-				timeoutMs: Math.min(requestConfig.timeoutMs, budget),
-				// 只把剩下的时间交给引擎，不再从零起算。
-				totalTimeoutMs: budget,
+				timeoutMs: Math.min(requestConfig.timeoutMs, requestConfig.totalTimeoutMs),
+				totalTimeoutMs: requestConfig.totalTimeoutMs,
 				maxResponseBytes,
+				maxChars: MAX_TEXT_CHARS,
 				retries: requestConfig.retries,
 				cacheTtlMs: requestConfig.cacheTtlMs,
 				exaMonthlyBudgetUsd: requestConfig.exaMonthlyBudgetUsd,
+				...(exaDailyBudgetUsd === undefined ? {} : { exaDailyBudgetUsd }),
 				anonymousHedge: requestConfig.anonymousHedge,
 				...(requestConfig.searxngBaseUrl === undefined ? {} : { searxngBaseUrl: requestConfig.searxngBaseUrl }),
 				// 只有真正走磁盘持久化时才创建宿主目录：
@@ -252,15 +205,19 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 				...(injectedTestBoundary ? {} : { stateDirectory: ensureStateDirectory(piStateDirectory()) }),
 				...(routing.cooldownOverrideMs === undefined ? {} : { cooldownOverrideMs: routing.cooldownOverrideMs }),
 			}, {
-				resolveKey: async (backend) => keys[backend],
-				// TinyFish 是零凭据通道，不在解析集合内。
-				keyProviders: BACKENDS.filter((backend) => backend !== "tinyfish" && backend !== "searxng") as readonly KeyProviderId[],
+				resolveKey: async (backend, keySignal) => {
+					const found = await resolveBackendKey(backend, store, keySignal);
+					if (found !== undefined && found.length > 0) secrets.push(found);
+					return found;
+				},
+				keyProviders,
 				// Pi 的历史行为：允许粘贴含空格的密钥，并把脱敏后的底层诊断带进错误。
 				allowWhitespaceKeys: true,
 				includeErrorDetail: true,
 				// 沿用 Pi 进程的 fetch：测试与宿主都可能替换 globalThis.fetch，
 				// 内核默认的私有 undici 实例会绕过它们。
 				fetch: globalThis.fetch,
+				...(options.quotaClock === undefined ? {} : { clock: options.quotaClock }),
 			});
 
 			try {

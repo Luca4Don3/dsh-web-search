@@ -34,6 +34,25 @@ export interface SearchFailure {
 }
 /** 查询长度上限：宿主入口与内核共用一个数值，避免校验时机不一致。 */
 export declare const MAX_QUERY_CHARS = 2000;
+/**
+ * 跨引擎实例共享的轻量运行时状态（结果缓存、近期延迟样本、匿名通道粘性）。
+ *
+ * 供每次调用动态读取配置并重建引擎的宿主（如 Pi）复用，避免缓存、
+ * p95 自适应对冲与通道粘性在单次调用结束后被丢弃。
+ */
+export interface SearchRuntimeState {
+    readonly resultCache: Map<string, {
+        expiresAt: number;
+        result: SearchOutcomeResult;
+    }>;
+    readonly latencySamples: Map<string, number[]>;
+    stickyWinner: {
+        backend: ProviderId;
+        at: number;
+    } | undefined;
+}
+/** 创建隔离的运行时状态；每个插件注册实例持有一份，测试互不串扰。 */
+export declare function createSearchRuntimeState(): SearchRuntimeState;
 export interface EngineOptions extends SearchOptions {
     /**
      * 复用调用方已有的额度管理器。
@@ -43,6 +62,8 @@ export interface EngineOptions extends SearchOptions {
      * 否则菜单看到的永远是一份空快照。
      */
     readonly quotaManager?: ReturnType<typeof createQuotaManager>;
+    /** 跨调用复用的内存态（缓存、延迟样本与通道粘性）；不传时随引擎实例独立创建。 */
+    readonly runtimeState?: SearchRuntimeState;
 }
 /** 对外错误只包含固定中文诊断与稳定代码，不保留上游异常或因果链。 */
 export declare class SearchError extends Error {

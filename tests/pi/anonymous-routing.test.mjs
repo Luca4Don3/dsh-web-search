@@ -133,8 +133,8 @@ test("授权也先尝试匿名：匿名成功后不进入密钥通道，也不�
 		assert.equal(result.details.channel, "free");
 		assert.equal(result.details.accessTier, "anonymous");
 		assert.equal(result.details.attemptCount, 4);
-		// 授权时为统一脱敏会解析全部密钥，但匿名成功前不得读取密钥库，也不得请求任何额度接口。
-		assert.equal(keyReads(), 5, "零凭据的 TinyFish 不进入密钥解析集合");
+		// 延迟解析密钥：匿名成功时不读取任何密钥环境变量或密钥库，也不请求额度接口。
+		assert.equal(keyReads(), 0, "匿名成功时不触碰计费密钥");
 		assert.equal(reads(), 0);
 		assert.equal(calls.usageCalls.length, 0);
 	});

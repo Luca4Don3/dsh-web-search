@@ -37,7 +37,7 @@ export interface DshConfig {
     allowBillable?: VolatileFlag;
     exaDailyBudgetUsd?: number;
     billableRequiresBudget?: boolean;
-    debugTiming?: boolean;
+    debugTiming?: VolatileFlag;
     anonymousConcurrency?: number;
     anonymousHedge?: boolean;
     providerAffinity?: boolean;

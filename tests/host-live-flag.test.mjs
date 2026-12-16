@@ -82,3 +82,24 @@ test("volatile 开关打开后密钥通道立即生效，无需重建引擎", as
 	assert.equal(result.sources.length, 1);
 	assert.equal(seen.slice(before).some((url) => url.includes("api.exa.ai")), true);
 });
+
+test("最小上下文缺少 inject 时仍必须注册卸载生命周期回调", async () => {
+	const unregistered = [];
+	const cleanups = [];
+	const ctx = {
+		web: {
+			registerSearchProvider() { return () => unregistered.push("search"); },
+			registerFetchProvider() { return () => unregistered.push("fetch"); },
+		},
+		logger: { info() {}, warn() {} },
+		effect(fn, label) { cleanups.push({ fn, label }); },
+		get: () => undefined,
+	};
+	createPlugin({ env: {}, fetch: async () => exaBody() })
+		.apply(ctx, { stateDirectory: await directory(), retries: 0, timeoutMs: 400 });
+	const lifecycle = cleanups.find((item) => item.label === "web-search.lifecycle");
+	assert.ok(lifecycle !== undefined, "缺少 ctx.inject 时仍应注册 web-search.lifecycle");
+	const dispose = lifecycle.fn();
+	await dispose();
+	assert.deepEqual(unregistered, ["search", "fetch"]);
+});

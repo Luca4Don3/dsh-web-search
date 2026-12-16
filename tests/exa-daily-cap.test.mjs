@@ -1,7 +1,7 @@
 /** 每日计费上限与冷却清除：钱不能一天花光，误封要能解开。 */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSearchEngine } from "../lib/search/index.js";
@@ -74,14 +74,19 @@ test("dayKey 为 UTC 自然日", () => {
 });
 test("没有额度的计费通道不进入候选：不发请求、不占一次尝试", async () => {
 	await withTempDir(async (dir) => {
+		const now = Date.parse("2026-11-28T10:00:00Z");
+		await writeFile(join(dir, "exa-budget.json"), JSON.stringify({
+			version: 1, month: "2026-11", spentUsd: 1, calls: 250, day: "2026-11-28", spentTodayUsd: 1, callsToday: 250,
+		}));
 		const urls = [];
 		const engine = createSearchEngine({
 			allowBillable: true,
 			stateDirectory: dir,
 			exaMonthlyBudgetUsd: 10,
-			exaDailyBudgetUsd: 0,
+			exaDailyBudgetUsd: 1,
 			retries: 0,
 		}, {
+			clock: () => now,
 			resolveKey: async () => "exa-key",
 			fetch: async (input) => {
 				urls.push(String(input?.url ?? input));
@@ -96,6 +101,41 @@ test("没有额度的计费通道不进入候选：不发请求、不占一次�
 			await engine.dispose();
 		}
 	});
+});
+
+test("exaDailyBudgetUsd=0 与 exaMonthlyBudgetUsd=0 均表示不设上限，Exa 密钥通道照常可用", async () => {
+	for (const budgetOptions of [
+		{ exaMonthlyBudgetUsd: 10, exaDailyBudgetUsd: 0 },
+		{ exaMonthlyBudgetUsd: 0, exaDailyBudgetUsd: 1 },
+		{ exaMonthlyBudgetUsd: 0, exaDailyBudgetUsd: 0 },
+	]) {
+		await withTempDir(async (dir) => {
+			const engine = createSearchEngine({
+				allowBillable: true,
+				stateDirectory: dir,
+				retries: 0,
+				...budgetOptions,
+			}, {
+				resolveKey: async (provider) => provider === "exa" ? "exa-key" : undefined,
+				fetch: async (input) => {
+					const url = String(input?.url ?? input);
+					if (url.includes("api.exa.ai")) {
+						return new Response(JSON.stringify({
+							results: [{ url: "https://example.com/u", title: "Unlimited", highlights: ["摘要"] }],
+						}), { status: 200, headers: { "content-type": "application/json" } });
+					}
+					return new Response("offline", { status: 503 });
+				},
+			});
+			try {
+				const result = await engine.searchAnnotated({ query: "不设上限", provider: "exa" });
+				assert.equal(result.channel, "key");
+				assert.equal(result.backend, "exa");
+			} finally {
+				await engine.dispose();
+			}
+		});
+	}
 });
 
 test("有余额的计费通道在匿名通道冷却时接管", async () => {
@@ -134,14 +174,19 @@ test("有余额的计费通道在匿名通道冷却时接管", async () => {
 
 test("整链停用开关仍可作为逃生口", async () => {
 	await withTempDir(async (dir) => {
+		const now = Date.parse("2026-11-28T10:00:00Z");
+		await writeFile(join(dir, "exa-budget.json"), JSON.stringify({
+			version: 1, month: "2026-11", spentUsd: 1, calls: 250, day: "2026-11-28", spentTodayUsd: 1, callsToday: 250,
+		}));
 		const engine = createSearchEngine({
 			allowBillable: true,
 			stateDirectory: dir,
 			exaMonthlyBudgetUsd: 10,
-			exaDailyBudgetUsd: 0,
+			exaDailyBudgetUsd: 1,
 			billableRequiresBudget: true,
 			retries: 0,
 		}, {
+			clock: () => now,
 			resolveKey: async () => "exa-key",
 			fetch: async () => { throw new Error("不应发出网络请求"); },
 		});

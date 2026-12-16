@@ -164,10 +164,13 @@ test("搜索在密钥库等待期间取消，立即拒绝且不发网络请求",
 	const controller = new AbortController();
 	let tool;
 	let reads = 0;
+	let notifyRead;
+	const readStarted = new Promise((resolve) => { notifyRead = resolve; });
 	const store = {
 		kind: "none",
 		read: () => {
 			reads++;
+			notifyRead?.();
 			return new Promise(() => {});
 		},
 		write: async () => ({ status: "unavailable", reason: "不应执行" }),
@@ -179,7 +182,9 @@ test("搜索在密钥库等待期间取消，立即拒绝且不发网络请求",
 	globalThis.fetch = async () => { requests++; throw new Error("不应发请求"); };
 	try {
 		await withEnv({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, async () => {
-			const pending = tool.execute("cancel", { query: "取消验收", provider: "exa" }, controller.signal);
+			// 纯计费后端直接进入延迟取钥，无需先发匿名请求。
+			const pending = tool.execute("cancel", { query: "取消验收", provider: "serpapi" }, controller.signal);
+			await assertFast(readStarted);
 			assert.equal(reads, 1);
 			controller.abort();
 			await assertFast(assert.rejects(pending, (error) => error.name === "AbortError"));

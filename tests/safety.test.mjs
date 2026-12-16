@@ -104,14 +104,17 @@ test("密钥严格验证但不截断，允许安全可打印 ASCII 与最长 409
   const encoded = encodeURIComponent(key).replace(/%[0-9A-F]{2}/gu, (part) => part.toLowerCase());
   const engine = createSearchEngine({ allowBillable: true, retries: 0 }, {
     resolveKey: async (provider) => provider === "exa" ? key : undefined,
-    fetch: async () => new Response(JSON.stringify({ result: { content: [{ type: "text", text: `Title: 标题\nURL: https://example.test/\nHighlights:\n${encoded}` }] } })),
+    fetch: async (url) => String(url).includes("api.exa.ai")
+      ? new Response(JSON.stringify({ results: [{ title: "标题", url: "https://example.test/", highlights: [encoded] }] }), { headers: { "content-type": "application/json" } })
+      : new Response("offline", { status: 503 }),
   });
-  try { assert.equal(JSON.stringify(await engine.search({ query: "特殊字符" })).includes(encoded), false); }
+  try { assert.equal(JSON.stringify(await engine.search({ query: "特殊字符", provider: "exa" })).includes(encoded), false); }
   finally { await engine.dispose(); }
   let requests = 0;
   for (const invalid of ["x".repeat(4097), "含中文", "whitespace key", "line\nkey"]) {
     const invalidEngine = createSearchEngine({ allowBillable: true }, { resolveKey: async () => invalid, fetch: async () => { requests++; return result(); } });
-    try { await assert.rejects(invalidEngine.search({ query: "非法密钥" }), (error) => error.code === "INVALID_KEY"); }
+    // 纯计费后端直接进入取钥校验，非法密钥在发送任何网络请求前拒绝。
+    try { await assert.rejects(invalidEngine.search({ query: "非法密钥", provider: "serpapi" }), (error) => error.code === "INVALID_KEY"); }
     finally { await invalidEngine.dispose(); }
   }
   assert.equal(requests, 0);

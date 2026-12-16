@@ -494,25 +494,28 @@ test("生产认证 UI 引用 MaskedInput 且不使用普通 Input", () => {
 // 17. 成功响应回显 key：content / details / 落盘都不得出现 key（原文与 URL 编码）。
 test("auth: 成功 MCP 200 回显 key 时 content / details / spill 均脱敏", async () => {
 	const store = fakeStore({
-		read: async (backend) => (backend === "exa" ? { status: "found", value: SPECIAL_SECRET } : { status: "missing" }),
+		read: async (backend) => (backend === "parallel" ? { status: "found", value: SPECIAL_SECRET } : { status: "missing" }),
 	});
 	const { tool } = setup(store);
 	const leaked = `raw=${SPECIAL_SECRET} url=${encodeURIComponent(SPECIAL_SECRET)}`;
 	const body = `Title: T\nURL: https://example.com/a\nHighlights:\n${"y".repeat(30000)} ${leaked}`;
 	await withEnv({ EXA_API_KEY: undefined, PARALLEL_API_KEY: undefined, PI_WEB_SEARCH_RETRIES: "0", PI_WEB_SEARCH_ALLOW_BILLABLE: "true" }, async () => {
 		await withFetch(
-			() =>
-				new Response(
-					JSON.stringify({ result: { content: [{ type: "text", text: body }] } }),
-					{ status: 200, headers: { "content-type": "text/event-stream" } },
-				),
+			(_url, init) =>
+				init?.headers?.authorization !== undefined
+					? new Response(
+						JSON.stringify({ result: { content: [{ type: "text", text: body }] } }),
+						{ status: 200, headers: { "content-type": "text/event-stream" } },
+					)
+					: new Response("anonymous unavailable", { status: 503 }),
 			async () => {
-				const result = await tool.execute("a17", { query: "回显 key", provider: "exa" }, undefined, undefined, {});
+				const result = await tool.execute("a17", { query: "回显 key", provider: "parallel" }, undefined, undefined, {});
 				const serialized = JSON.stringify(result.details);
 				for (const secret of [SPECIAL_SECRET, encodeURIComponent(SPECIAL_SECRET)]) {
 					assert.ok(!serialized.includes(secret), "details 不应泄露 key");
 					assert.ok(!result.content[0].text.includes(secret), "content 不应泄露 key");
 				}
+				assert.equal(result.details.channel, "key");
 				assert.equal(result.details.truncated, true);
 				const spilled = readFileSync(result.details.fullTextPath, "utf8");
 				assert.ok(!spilled.includes(SPECIAL_SECRET), "落盘内容不应泄露 key");

@@ -111,7 +111,7 @@ export interface DshConfig {
   allowBillable?: VolatileFlag;
   exaDailyBudgetUsd?: number;
   billableRequiresBudget?: boolean;
-  debugTiming?: boolean;
+  debugTiming?: VolatileFlag;
   anonymousConcurrency?: number;
   anonymousHedge?: boolean;
   providerAffinity?: boolean;
@@ -297,7 +297,9 @@ function logChannelUse(ctx: { readonly logger?: { info?: (message: string) => vo
 	const budget = result.exaBudget;
 	const detail = budget === undefined
 		? `计费通道 ${result.backend}`
-		: `计费通道 ${result.backend}（本月已用 $${budget.spentUsd.toFixed(2)} / $${budget.limitUsd.toFixed(0)}，剩余 $${budget.remainingUsd.toFixed(2)}）`;
+		: budget.limitUsd === 0
+			? `计费通道 ${result.backend}（本月已用 $${budget.spentUsd.toFixed(2)}，不设上限）`
+			: `计费通道 ${result.backend}（本月已用 $${budget.spentUsd.toFixed(2)} / $${budget.limitUsd.toFixed(0)}，剩余 $${budget.remainingUsd.toFixed(2)}）`;
 	try {
 		ctx.logger?.info?.(`[dsh-web-search] ${detail}`);
 	} catch {
@@ -511,7 +513,7 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					// debugTiming 是 volatile 字段（插件页可实时写回），因此回调始终注册、
 					// 每次事件重读开关；关闭时只多一次布尔读取，不产生任何 I/O。
 					onTiming: (event) => {
-						if (!readFlag(config.debugTiming as never)) return;
+						if (!readFlag(config.debugTiming)) return;
 						logTiming(ctx, event, join(stateDirectory, "timing.log"));
 					},
 					...(dependencies.clock === undefined ? {} : { clock: dependencies.clock }),
@@ -561,6 +563,16 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			// 而不是只能靠「未被选中」的告警反推；没有这条就说明条目没加载。
 			logRegistered(ctx);
 			warnIfNotSelected(ctx, web);
+			// 卸载清理必须无条件注册，不能挂在 webServer 注入判断之后；
+			// 否则最小上下文或无 webServer 的部署会漏掉 dispose 与注销回调。
+			if (typeof ctx.effect === "function") {
+				ctx.effect(() => async () => {
+					unregisterSearch?.();
+					unregisterFetch?.();
+					await provider.dispose();
+					fetcher.dispose();
+				}, "web-search.lifecycle");
+			}
 			// 插件页要显示「本月已用 / 剩余」，而额度快照只存在于宿主进程里。
 			// webServer 可能晚于本插件挂载，因此用 ctx.inject 等服务就绪再注册；
 			// 没有该服务的部署（例如 Electron 的 file:// 页面）不会注册，面板自动隐藏。
@@ -612,12 +624,6 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					"web-search: cooldown route",
 				);
 			});
-			ctx.effect(() => async () => {
-				unregisterSearch?.();
-				unregisterFetch?.();
-				await provider.dispose();
-				fetcher.dispose();
-			}, "web-search.lifecycle");
 		},
 	};
 }

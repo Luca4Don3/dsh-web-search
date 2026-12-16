@@ -76,7 +76,8 @@ test("单调总期限覆盖多个通道，忽略 signal 的 fetch、正文与 ke
 
   let keyCalls = 0;
   const keyEngine = core.createSearchEngine({ allowBillable: true, timeoutMs: 25 }, { resolveKey: () => { keyCalls++; return new Promise(() => {}); }, fetch: async () => { throw new Error("不得发请求"); } });
-  await assert.rejects(keyEngine.search({ query: "挂起取钥" }), (error) => error.code === "TIMEOUT");
+  // 指定纯计费后端直接进入延迟取钥路径，不发起任何匿名网络请求。
+  await assert.rejects(keyEngine.search({ query: "挂起取钥", provider: "serpapi" }), (error) => error.code === "TIMEOUT");
   // 两个宿主统一解析全部计费后端（exa / parallel / tavily / firecrawl / serpapi）。
   assert.equal(keyCalls, 5);
   await keyEngine.dispose();

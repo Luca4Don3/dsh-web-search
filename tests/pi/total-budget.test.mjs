@@ -184,7 +184,8 @@ test("凭据读取受总预算约束：阻塞读取有界结束且不发任何�
 		async () => await withFetch("hang", async (getCalls) => {
 			const tool = registerToolWith({ credentialStore: blockingStore() });
 			const startedAt = Date.now();
-			await assert.rejects(tool.execute("budget", { query: "凭据", provider: "auto" }), /总时间预算已用尽/);
+			// 纯计费后端直接进入取钥路径，不发起任何匿名网络请求。
+			await assert.rejects(tool.execute("budget", { query: "凭据", provider: "serpapi" }), /总时间预算已用尽/);
 			assert.ok(Date.now() - startedAt < 5_000, "阻塞的凭据读取必须被总预算中断");
 			assert.equal(getCalls(), 0, "预算耗尽后不得发出任何请求");
 		}));

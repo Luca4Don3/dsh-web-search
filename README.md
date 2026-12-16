@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.13-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.14-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -172,6 +172,7 @@ pi install "$PWD"
 | `PI_WEB_SEARCH_CACHE_TTL_MS` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
 | `PI_WEB_SEARCH_ANONYMOUS_HEDGE` | `true` | 匿名阶段是否启用对冲式并发；`0`／`false`／`off`／`no` 关闭 |
 | `PI_WEB_SEARCH_EXA_MONTHLY_USD` | `10` | Exa 月度赠金额度（美元），`0` 表示不限 |
+| `PI_WEB_SEARCH_EXA_DAILY_USD` | `1`（月度设为 `0` 时同为 `0`） | Exa 每日计费上限（美元），`0` 表示不限 |
 | `SEARXNG_URL` | 未设置 | 自建 SearXNG 根地址；留空则不启用该提供方 |
 | `PI_WEB_FETCH_TIMEOUT_MS` | `20000` | 抓取总预算 |
 | `PI_WEB_FETCH_MAX_RESPONSE_BYTES` | `5242880` | 抓取响应体上限 |
@@ -242,7 +243,7 @@ dsh-web-search: 已注册搜索提供方 free-first 与抓取提供方 local-fir
 
 - 未授权计费时不读取任何服务商密钥、凭据库或额度接口。
 - 计费通道的使用只写宿主日志（含本月额度余量），不写入模型可见正文。
-- 授权后一次性解析全部所需密钥，并在正文、来源、details 与落盘内容中统一脱敏。
+- 匿名通道全部失败且已授权计费时才延迟解析所需密钥，并在正文、来源、details 与落盘内容中统一脱敏。
 - 只能通过环境变量或系统密钥库注入密钥；不提供明文文件回退。
 - 响应体按解压后字节计数上限，超限立即中止请求，不返回部分结果。
 - 冷却状态只保存 HMAC 作用域与冷却元数据，目录 `0700`、文件 `0600`。

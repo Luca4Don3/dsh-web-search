@@ -8,6 +8,8 @@ export interface SearchRequestConfig {
     cacheTtlMs: number;
     /** Exa 月度赠金额度（美元），0 表示不设上限。 */
     exaMonthlyBudgetUsd: number;
+    /** Exa 每日计费上限（美元），0 表示不设上限；未设置时沿用默认值。 */
+    exaDailyBudgetUsd?: number;
     /** 自建 SearXNG 根地址；未设置时不启用该提供方。 */
     searxngBaseUrl?: string;
     /** 匿名阶段是否启用对冲式并发；PI_WEB_SEARCH_ANONYMOUS_HEDGE=0 可关闭。 */

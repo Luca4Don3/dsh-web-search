@@ -75,7 +75,7 @@ test("凭据与搜索共用同一总预算，不会各拿一份", async () => {
   const started = Date.now();
   let failed = false;
   try {
-    await engine.search({ query: "预算" });
+    await engine.search({ query: "预算", provider: "serpapi" });
   } catch {
     failed = true;
   } finally {

@@ -5,8 +5,9 @@
  * 累计估算花费，达到上限后由路由跳过密钥通道，避免把免费额度用穿。
  * 账本只保存金额与次数，不包含查询、密钥或响应内容。
  */
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /** lite 档位基础价：$4 / 1k 请求（含前 10 条结果）。 */
@@ -67,6 +68,16 @@ export function estimateExaCostUsd(maxResults: number): number {
 	return Number((EXA_LITE_USD_PER_REQUEST + extra).toFixed(6));
 }
 
+/** 月度上限为 0 表示不设上限；大于 0 且剩余为 0 时才算耗尽。 */
+export function isExaMonthlyExhausted(snapshot: Pick<ExaBudgetSnapshot, "limitUsd" | "remainingUsd">): boolean {
+	return snapshot.limitUsd > 0 && snapshot.remainingUsd <= 0;
+}
+
+/** 每日上限为 0 表示不设上限；大于 0 且剩余为 0 时才算耗尽。 */
+export function isExaDailyExhausted(snapshot: Pick<ExaBudgetSnapshot, "dailyLimitUsd" | "remainingTodayUsd">): boolean {
+	return snapshot.dailyLimitUsd > 0 && snapshot.remainingTodayUsd <= 0;
+}
+
 function clampUsd(value: unknown): number {
 	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(value, MAX_USD) : 0;
 }
@@ -119,7 +130,9 @@ export function createExaBudget(options: {
 		return stored;
 	}
 
-	async function persist(): Promise<void> {
+	let persistTail: Promise<unknown> = Promise.resolve();
+
+	async function persistOnce(): Promise<void> {
 		const value = current();
 		const payload = JSON.stringify({
 			version: 1,
@@ -130,18 +143,31 @@ export function createExaBudget(options: {
 			spentTodayUsd: Number((value.spentTodayUsd ?? 0).toFixed(6)),
 			callsToday: value.callsToday ?? 0,
 		});
-		const temporary = `${path}.${process.pid}.tmp`;
+		const temporary = `${path}.${process.pid}-${randomBytes(8).toString("hex")}.tmp`;
 		await mkdir(options.stateDirectory, { recursive: true, mode: 0o700 });
-		await writeFile(temporary, payload, { mode: 0o600 });
-		await rename(temporary, path);
+		try {
+			await writeFile(temporary, payload, { mode: 0o600 });
+			await rename(temporary, path);
+		} catch (error) {
+			await unlink(temporary).catch(() => undefined);
+			throw error;
+		}
+	}
+
+	function persist(): Promise<void> {
+		const next = persistTail.then(persistOnce, persistOnce);
+		persistTail = next.catch(() => undefined);
+		return next;
 	}
 
 	return {
 		snapshot(): ExaBudgetSnapshot {
 			const value = current();
 			const spentToday = value.spentTodayUsd ?? 0;
-			const remaining = Math.max(0, limitUsd - value.spentUsd);
-			const remainingToday = Math.max(0, dailyLimitUsd - spentToday);
+			// 上限为 0 表示不设上限；字段仍保持有限非负数以兼容 JSON 路由，是否耗尽由
+			// isExaMonthlyExhausted / isExaDailyExhausted 统一判定。
+			const remaining = limitUsd === 0 ? 0 : Math.max(0, limitUsd - value.spentUsd);
+			const remainingToday = dailyLimitUsd === 0 ? 0 : Math.max(0, dailyLimitUsd - spentToday);
 			return {
 				month: value.month,
 				spentUsd: Number(value.spentUsd.toFixed(6)),

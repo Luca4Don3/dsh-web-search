@@ -36,7 +36,7 @@ test("五家匿名通道依序回退并解析各自结构", async () => {
   }
 });
 
-test("默认路径不读取环境密钥；授权时先解析四把密钥但匿名成功不走付费或额度接口", async () => {
+test("默认路径不读取环境密钥；授权后匿名成功延迟不读密钥，匿名全败才解析全部计费后端", async () => {
   let envReads = 0;
   const env = new Proxy({}, { get(_target, property) { if (["EXA_API_KEY", "TAVILY_API_KEY", "PARALLEL_API_KEY", "FIRECRAWL_API_KEY", "TINYFISH_API_KEY"].includes(String(property))) envReads++; return "unused-secret-value"; } });
   let calls = 0;
@@ -47,16 +47,25 @@ test("默认路径不读取环境密钥；授权时先解析四把密钥但匿�
   await free.dispose();
 
   const resolved = [];
-  const authorized = core.createSearchEngine({ allowBillable: true }, {
+  const authorized = core.createSearchEngine({ allowBillable: true, retries: 0 }, {
     resolveKey: async (provider) => { resolved.push(provider); return `KEY_${provider}_123456`; },
     fetch: async (_url, init) => { calls++; assert.equal(init.headers.authorization, undefined); return replyFor("exa"); },
   });
   const result = await authorized.search({ query: "free first" });
-  // 两个宿主统一解析全部计费后端（含 SerpApi）；匿名优先与"未授权不读密钥"不变。
-  assert.deepEqual([...resolved].sort(), ["exa", "firecrawl", "parallel", "serpapi", "tavily"]);
+  // 延迟解析密钥：匿名命中时不需要触碰凭据库或环境变量。
+  assert.deepEqual(resolved, []);
   assert.equal(calls, 2);
   assert.equal(result.accessTier, "anonymous");
   await authorized.dispose();
+
+  const fallbackResolved = [];
+  const fallbackEngine = core.createSearchEngine({ allowBillable: true, retries: 0 }, {
+    resolveKey: async (provider) => { fallbackResolved.push(provider); return undefined; },
+    fetch: async () => new Response("offline", { status: 503 }),
+  });
+  await assert.rejects(fallbackEngine.search({ query: "all fail" }));
+  assert.deepEqual([...fallbackResolved].sort(), ["exa", "firecrawl", "parallel", "serpapi", "tavily"]);
+  await fallbackEngine.dispose();
 });
 
 test("授权后的搜索正文、来源字段及编码形式均脱敏", async () => {

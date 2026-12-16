@@ -76,3 +76,13 @@ test("成功的 Exa lite 请求写入账本", async () => {
 	assert.equal(stored.calls, 1);
 	assert.equal(stored.spentUsd, 0.004);
 });
+
+test("同进程并发记账不互踩临时文件，总次数与金额准确落盘", async () => {
+	const dir = await directory();
+	const budget = createExaBudget({ stateDirectory: dir, limitUsd: 10, dailyLimitUsd: 1, clock: () => NOV });
+	await Promise.all([budget.record(8), budget.record(8), budget.record(10), budget.record(12)]);
+	const stored = JSON.parse(await readFile(join(dir, "exa-budget.json"), "utf8"));
+	assert.equal(stored.calls, 4);
+	assert.equal(stored.spentUsd, 0.018);
+	assert.equal(stored.spentTodayUsd, 0.018);
+});

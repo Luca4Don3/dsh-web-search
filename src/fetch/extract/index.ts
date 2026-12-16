@@ -751,11 +751,39 @@ export function htmlToMarkdown(html: string, baseUrl?: URL, check?: () => void):
 	return { ...(title === undefined ? {} : { title }), markdown };
 }
 
+/**
+ * 整页文本容器选择：跳过 `<main>` / `<article>` 等局部容器，直接取 `<body>`（并剔除站点导航 header）。
+ *
+ * 用于 `mode: "text"` 与 `extractHtmlWithRecall` 的召回升级：当主容器选窄时，
+ * 必须跳出局部容器才能把正文从兄弟节点里捞回来。
+ */
+function pickWholePage(html: string): string {
+	const raw = rawTextRanges(html);
+	let selected: string | undefined;
+	let from = 0;
+	while (from < html.length) {
+		const range = findElementRange(html, "body", from, undefined, raw);
+		if (range === undefined) break;
+		from = range.end;
+		const content = html.slice(range.contentStart, range.contentEnd);
+		if (content.trim().length > 0) {
+			selected = stripSiteHeaders(content);
+			break;
+		}
+	}
+	let whole = selected ?? stripSiteHeaders(removeElements(html, ["head"]));
+	// 表单输入区与嵌入原始文本区不是正文，召回升级与纯文本模式都不能把它们捞进正文。
+	for (const tag of ["textarea", "iframe", "xmp", "noembed", "noframes"]) {
+		whole = removeRawElements(whole, tag);
+	}
+	return whole;
+}
+
 function htmlToText(html: string, check?: () => void): string {
 	check?.();
 	const cleaned = stripNoise(html);
 	check?.();
-	const isolated = isolateCode(pickContainer(cleaned), cleaned, true);
+	const isolated = isolateCode(pickWholePage(cleaned), cleaned, true);
 	check?.();
 	const flattened = decodeEntities(stripMarkupRaw(blockify(isolated.html)));
 	check?.();

@@ -264,7 +264,10 @@ window.__ModuleLoader__.load({
 
 			const stateLabel = state.phase === "loading" ? t("loading") : state.configured ? t("configured") : t("unset");
 			const budget = state.budget;
-			const budgetEmpty = budget !== undefined && (budget.remainingUsd <= 0 || (typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0 && budget.spentTodayUsd >= budget.dailyLimitUsd));
+			const budgetEmpty = budget !== undefined && (
+				(budget.limitUsd > 0 && budget.remainingUsd <= 0)
+				|| (typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0 && budget.spentTodayUsd >= budget.dailyLimitUsd)
+			);
 
 			return h("section", { className: "ws-section" },
 				h("h4", { className: "ws-title" }, t("title")),
@@ -311,9 +314,9 @@ window.__ModuleLoader__.load({
 						h("span", { className: "ws-label" }, t("budgetTitle")),
 						h("div", { className: "ws-metric" },
 							h("span", { className: "ws-metric-value" }, "$" + budget.spentUsd.toFixed(2)),
-							h("span", { className: "ws-metric-sep" }, "/"),
-							h("span", { className: "ws-metric-value" }, "$" + budget.limitUsd.toFixed(2)),
-							h("span", { className: "ws-hint" }, t("budgetRemaining")("$" + budget.remainingUsd.toFixed(2))),
+							budget.limitUsd > 0 ? h("span", { className: "ws-metric-sep" }, "/") : null,
+							budget.limitUsd > 0 ? h("span", { className: "ws-metric-value" }, "$" + budget.limitUsd.toFixed(2)) : null,
+							budget.limitUsd > 0 ? h("span", { className: "ws-hint" }, t("budgetRemaining")("$" + budget.remainingUsd.toFixed(2))) : null,
 						),
 						typeof budget.dailyLimitUsd === "number" && budget.dailyLimitUsd > 0
 							? h("p", { className: "ws-hint" }, t("budgetTodayUsage")(

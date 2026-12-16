@@ -285,3 +285,14 @@ test("初始化并发写入时只恢复完整事务快照", async () => {
 	}
 	assert.equal((await createPrivateQuotaStateStore(directory).load()).state.entries.length, 8);
 });
+
+test("同目录已有 exa-budget.json 与 timing.log 时，首次初始化 quota 盐文件不会误判为损坏", async () => {
+	const directory = testDir("coexist-files");
+	mkdirSync(directory, { recursive: true, mode: 0o700 });
+	writeFileSync(join(directory, "exa-budget.json"), JSON.stringify({ version: 1, month: "2026-11", spentUsd: 0.004, calls: 1 }), { mode: 0o600 });
+	writeFileSync(join(directory, "timing.log"), "[dsh-web-search] run=1 +0ms exa/free ok elapsed=10ms\n", { mode: 0o600 });
+	const manager = await managerAt(directory);
+	assert.equal(manager.snapshot().persistence, "persistent");
+	manager.recordFailure("exa", "anonymous", "rate_limited");
+	assert.deepEqual(await manager.flush(), { status: "persisted" });
+});

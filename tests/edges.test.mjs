@@ -44,10 +44,14 @@ test("取钥期间预取消不开始后续解析，JSON 转义密钥也被清除
   try { await assert.rejects(canceled.search({ query: "已取消" }, controller.signal), (error) => error.code === "ABORTED"); assert.equal(reads, 0); }
   finally { await canceled.dispose(); }
   const key = 'synthetic"quote-key';
-  const inner = JSON.stringify({ results: [{ url: "https://example.test/", title: key }] });
-  const engine = createSearchEngine({ allowBillable: true }, { resolveKey: async (provider) => provider === "exa" ? key : undefined, fetch: async () => new Response(JSON.stringify({ result: { content: [{ type: "text", text: inner }] } })) });
+  const engine = createSearchEngine({ allowBillable: true, retries: 0 }, {
+    resolveKey: async (provider) => provider === "exa" ? key : undefined,
+    fetch: async (url) => String(url).includes("api.exa.ai")
+      ? new Response(JSON.stringify({ results: [{ url: "https://example.test/", title: key, highlights: [key] }] }), { headers: { "content-type": "application/json" } })
+      : new Response("offline", { status: 503 }),
+  });
   try {
-    const value = await engine.search({ query: "转义" });
+    const value = await engine.search({ query: "转义", provider: "exa" });
     assert.equal(value.content?.includes(JSON.stringify(key).slice(1, -1)), false);
     assert.equal(JSON.stringify(value).includes(JSON.stringify(key).slice(1, -1)), false);
   } finally { await engine.dispose(); }
