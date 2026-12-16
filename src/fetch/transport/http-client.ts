@@ -2,6 +2,7 @@
 
 import { request } from "node:https";
 import { request as httpRequest, type IncomingMessage } from "node:http";
+import { isIP } from "node:net";
 import { pipeline, Readable, type Transform } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { FetchError } from "../errors.js";
@@ -70,6 +71,50 @@ interface RequestHandle {
 	cleanup(): void;
 }
 
+/**
+ * 计算 TLS SNI 的 servername。
+ *
+ * RFC 6066 禁止把 IP 字面量（IPv4 或带方括号的 IPv6）作为 SNI 发送，
+ * Node 24 会发出 DEP0123 警告；只有真实域名才传 servername。
+ */
+export function tlsServername(hostname: string): string | undefined {
+	const bare = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+	if (bare.length === 0 || isIP(bare) !== 0) return undefined;
+	return bare;
+}
+
+/** 展开单个已校验目标的候选建连地址（用于双栈 IPv6 不可达时回退到公网 IPv4）。 */
+function candidateTargets(target: ResolvedTarget): ResolvedTarget[] {
+	if (target.addresses === undefined || target.addresses.length <= 1) return [target];
+	return target.addresses.map((entry) => ({
+		url: target.url,
+		address: entry.address,
+		family: entry.family,
+	}));
+}
+
+/** 依次尝试已校验的公网候选地址，仅在尚未收到响应前的建连错误时回退到下一地址。 */
+async function connectWithFallback(
+	target: ResolvedTarget,
+	headers: Record<string, string>,
+	signal: AbortSignal,
+	checkDeadline: () => void,
+): Promise<RequestHandle> {
+	const candidates = candidateTargets(target);
+	let lastError: unknown;
+	for (let index = 0; index < candidates.length; index++) {
+		checkDeadline();
+		try {
+			return await requestOnce(candidates[index]!, headers, signal);
+		} catch (error) {
+			checkDeadline();
+			lastError = error;
+			if (signal.aborted || index === candidates.length - 1) throw error;
+		}
+	}
+	throw lastError;
+}
+
 /** 单次请求；lookup 始终绑定到已校验 IP，abort listener 保留至正文清理结束。 */
 function requestOnce(
 	target: ResolvedTarget,
@@ -128,7 +173,11 @@ function requestOnce(
 					headers,
 					// 连接只使用已校验 IP，不让 HTTP 客户端重新解析主机名。
 					lookup: (_hostname, _options, callback) => callback(null, target.address, target.family),
-					...(isTls ? { servername: target.url.hostname } : {}),
+					...(() => {
+						if (!isTls) return {};
+						const servername = tlsServername(target.url.hostname);
+						return servername === undefined ? {} : { servername };
+					})(),
 				},
 				(response) => {
 					if (settled) {
@@ -219,7 +268,7 @@ export async function httpFetch(input: HttpFetchRequest): Promise<HttpFetchRespo
 			let succeeded = false;
 			try {
 				if (deadline.signal.aborted) relayAbort();
-				handle = await deadline.run(() => requestOnce(current, buildHeaders(url), controller.signal));
+				handle = await deadline.run(() => connectWithFallback(current, buildHeaders(url), controller.signal, deadline.check));
 				deadline.check();
 				const { status, headers, raw } = handle;
 				if (isRedirectStatus(status)) {

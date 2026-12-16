@@ -57,7 +57,8 @@ const MAX_STATE_FILES = MAX_ENTRIES;
 // 512 × 260 ≈ 133KB，取 256KB 留一倍余量。
 const MAX_STATE_BYTES = 256 * 1024;
 const MAX_ENTRY_BYTES = 4096;
-const LOCK_WAIT_MS = 250;
+// 并发刷盘包含多次 fsync，慢速虚拟磁盘上可能超过 250ms；放宽至 1s 减少误报锁超时。
+const LOCK_WAIT_MS = 1_000;
 const LOCK_RETRY_MS = 10;
 const SAFE_UNAVAILABLE = "QUOTA_STATE_IO_UNAVAILABLE";
 const SAFE_CORRUPT = "QUOTA_STATE_CORRUPT";

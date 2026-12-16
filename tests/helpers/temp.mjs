@@ -47,6 +47,12 @@ export function track(directory) {
   return directory;
 }
 
+/** 登记多个测试文件共用的基目录：仅在空目录时 rmdir，绝不递归删除。 */
+export function trackBase(base) {
+  bases.add(base);
+  return base;
+}
+
 /** 立即删除并注销。 */
 export async function drop(directory) {
   const index = created.indexOf(directory);
