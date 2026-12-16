@@ -51,26 +51,28 @@ function initialAllowBillable(env: Readonly<Record<string, string | undefined>>)
   }
 }
 
-/** 工具参数表。 */
-const WebSearchParams = Type.Object({
-	query: Type.String({
-		description:
-			"The query. Describe the page you want in natural language instead of stacking keywords, e.g. 'a blog post comparing React and Vue performance'.",
-		maxLength: MAX_QUERY_CHARS,
-	}),
-	maxResults: Type.Optional(
-		Type.Integer({
-			description: `Number of results to return. Defaults to ${DEFAULT_NUM_RESULTS}.`,
-			minimum: 1,
-			maximum: 20,
+/** 注册期构建工具参数表，读取当下环境变量而非冻结在模块加载时刻。 */
+function createWebSearchParams(env: Readonly<Record<string, string | undefined>> = process.env) {
+	return Type.Object({
+		query: Type.String({
+			description:
+				"The query. Describe the page you want in natural language instead of stacking keywords, e.g. 'a blog post comparing React and Vue performance'.",
+			maxLength: MAX_QUERY_CHARS,
 		}),
-	),
-	provider: Type.Optional(
-		Type.Union([Type.Literal("auto"), ...selectableProviders(process.env, { allowBillable: initialAllowBillable(process.env) }).map((backend) => Type.Literal(backend))], {
-			description: "先按固定顺序尝试所有匿名通道；仅在显式授权后逐个尝试可能计费的 Key 通道。",
-		}),
-	),
-});
+		maxResults: Type.Optional(
+			Type.Integer({
+				description: `Number of results to return. Defaults to ${DEFAULT_NUM_RESULTS}.`,
+				minimum: 1,
+				maximum: 20,
+			}),
+		),
+		provider: Type.Optional(
+			Type.Union([Type.Literal("auto"), ...selectableProviders(env, { allowBillable: initialAllowBillable(env) }).map((backend) => Type.Literal(backend))], {
+				description: "先按固定顺序尝试所有匿名通道；仅在显式授权后逐个尝试可能计费的 Key 通道。",
+			}),
+		),
+	});
+}
 
 
 /** 统一创建可被运行时识别的取消错误，不传播底层错误文本。 */
@@ -147,7 +149,7 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 		label: "Web Search",
 		description:
 			"先尝试匿名搜索；所有已配置 API Key 均按可能计费处理，额度预检不代表免费。只有显式授权后才使用 Key 通道；返回可引用来源。",
-		parameters: WebSearchParams,
+		parameters: createWebSearchParams(),
 		annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 		async execute(_toolCallId, params, signal) {
 			// 执行全部委托给宿主无关内核；本层只保留 Pi 特有的三件事：
@@ -244,15 +246,26 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 				}
 				channelHealth?.recordSuccess(outcome.backend, outcome.channel);
 				// 上游可能回显密钥：正文、来源与查询一律在进入模型上下文前脱敏。
+				// 模型正文保留内核允许的 800 字摘要，details.sources 保持紧凑的 200 字预览。
 				const safeQuery = redactSecrets(query, secrets);
-				const sources = outcome.sources.map((source) => ({
+				const fullSources = outcome.sources.map((source) => ({
 					url: redactSecrets(source.url, secrets),
 					...(source.title === undefined ? {} : { title: redactSecrets(source.title, secrets) }),
-					...(source.snippet === undefined ? {} : { snippet: safeSlice(redactSecrets(source.snippet, secrets), 200) }),
+					...(source.snippet === undefined ? {} : { snippet: redactSecrets(source.snippet, secrets) }),
 					...(source.publishedAt === undefined ? {} : { publishedAt: redactSecrets(source.publishedAt, secrets) }),
 				})).slice(0, numResults);
+				const sources = fullSources.map((source) => ({
+					...source,
+					...(source.snippet === undefined ? {} : { snippet: safeSlice(source.snippet, 200) }),
+				}));
 				const text = redactSecrets(outcome.text, secrets);
 				const truncated = text.length > MAX_TEXT_CHARS;
+				let rendered = renderOutcome(safeQuery, { backend: outcome.backend, text, sources: fullSources }, MAX_TEXT_CHARS, outcome.spillPath);
+				// 非 Exa 后端按 800 字摘要重绘后可能短于 MAX_TEXT_CHARS，但原始全文已落盘：
+				// 仍需向模型明示完整正文路径，避免 details.fullTextPath 与可见正文脱节。
+				if (outcome.spillPath !== undefined && !rendered.includes(outcome.spillPath)) {
+					rendered += `\n\n[full text: ${outcome.spillPath}]`;
+				}
 				// 汇总同样限长：单条已裁剪，多条累加仍可能撑大会话。
 				const fallbackReason = outcome.failures.length > 0
 					? clipDiagnostic(
@@ -261,7 +274,7 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 					)
 					: undefined;
 				return {
-					content: [{ type: "text" as const, text: renderOutcome(safeQuery, { backend: outcome.backend, text, sources }, MAX_TEXT_CHARS, outcome.spillPath) }],
+					content: [{ type: "text" as const, text: rendered }],
 					details: {
 						provider: outcome.backend,
 						channel: outcome.channel,
