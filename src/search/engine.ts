@@ -853,7 +853,11 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			})
 			.slice(0, numResults);
 		if (sources.length === 0) throw new BackendError(`${backend} 没有可用搜索结果`, "empty_result");
-		return { text, sources: diversifySources(sources, numResults) };
+		const diversified = diversifySources(sources, numResults);
+		// Exa 免费 MCP 返回面向模型的结构化正文；Parallel / TinyFish 返回原始 JSON，
+		// 统一转成可读 Markdown 来源列表，避免把原始 JSON 暴露给宿主或落盘文件。
+		const normalizedText = backend === "exa" ? text : renderSources(diversified, text);
+		return { text: normalizedText, sources: diversified };
 	}
 
 	/** 落盘与搜索共用同一截止时间、取消信号与活动集合；命中缓存且超长时同样写出新文件。 */
@@ -1331,11 +1335,24 @@ function buildBoundedResult(result: SearchOutcomeResult, maxChars: number): Sear
 	// 返回 0 条来源，否则调用方会把「查无结果」误读成「输出预算不够」。
 	const emptyButValid = result.emptyResult === true && result.sources.length === 0;
 	if (sources.length === 0 && !emptyButValid) throw new SearchError("OUTPUT_TOO_SMALL");
+	// 仅在提供方产出独立正文（Exa 免费 MCP）或空结果说明时填充 content；
+	// 其余后端的 text 只是 sources[] 的 Markdown 镜像，重复写入会白占一倍 maxChars 预算。
+	const hasStandaloneContent = emptyButValid || (result.backend === "exa" && result.channel === "free");
 	let content: string | undefined;
-	if (remaining > 0 && result.text.length > 0) {
+	if (hasStandaloneContent && remaining > 0 && result.text.length > 0) {
 		// 正文同样走 safeSlice：切在代理对中间会留下孤立码元。
 		content = result.text.length <= remaining ? result.text : safeSlice(result.text, remaining);
 		if (result.text.length > remaining) truncated = true;
+	}
+	if (!hasStandaloneContent) {
+		// 非独立正文后端的截断状态以 sources 实际裁剪为准，避免被未输出的镜像 text 误置。
+		truncated = sources.length < result.sources.length || sources.some((source, index) => {
+			const raw = result.sources[index];
+			return raw === undefined
+				|| source.title !== raw.title
+				|| source.snippet !== raw.snippet
+				|| source.publishedAt !== raw.publishedAt;
+		});
 	}
 	if (warning.length > 0) content = warning + (content ?? "");
 	return {
