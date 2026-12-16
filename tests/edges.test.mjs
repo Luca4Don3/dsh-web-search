@@ -52,7 +52,9 @@ test("取钥期间预取消不开始后续解析，JSON 转义密钥也被清除
   });
   try {
     const value = await engine.search({ query: "转义", provider: "exa" });
-    assert.equal(value.content?.includes(JSON.stringify(key).slice(1, -1)), false);
+    assert.equal(value.content?.includes(JSON.stringify(key).slice(1, -1)) ?? false, false);
+    assert.equal(value.sources[0]?.title?.includes(key) ?? false, false);
+    assert.equal(value.sources[0]?.snippet?.includes(key) ?? false, false);
     assert.equal(JSON.stringify(value).includes(JSON.stringify(key).slice(1, -1)), false);
   } finally { await engine.dispose(); }
 });

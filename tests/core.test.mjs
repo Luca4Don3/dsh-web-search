@@ -126,3 +126,24 @@ test("请求和配置在密钥及网络访问前验证，公开错误不保留�
   await assert.rejects(failed.search({ query: "失败" }), (error) => error instanceof core.SearchError && error.cause === undefined && !error.message.includes("底层内容"));
   await failed.dispose();
 });
+
+test("DSH 结果不重复灌入 sources 镜像正文，Parallel/TinyFish 不泄露原始 JSON", async () => {
+  for (const provider of ["parallel", "tavily", "firecrawl", "tinyfish"]) {
+    const engine = core.createSearchEngine({ retries: 0 }, { fetch: async () => replyFor(provider) });
+    try {
+      const result = await engine.search({ query: "结构校验", provider });
+      assert.equal(result.sources.length, 1);
+      assert.equal(result.content, undefined, `${provider} 不应把 sources 镜像或原始 JSON 重复塞进 content`);
+      assert.equal(result.truncated, false);
+    } finally {
+      await engine.dispose();
+    }
+  }
+  const exaEngine = core.createSearchEngine({ retries: 0 }, { fetch: async () => replyFor("exa") });
+  try {
+    const exaResult = await exaEngine.search({ query: "独立正文", provider: "exa" });
+    assert.ok(typeof exaResult.content === "string" && exaResult.content.includes("Exa 摘要"));
+  } finally {
+    await exaEngine.dispose();
+  }
+});
