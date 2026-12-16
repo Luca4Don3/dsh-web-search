@@ -16,13 +16,21 @@ import { FetchError } from "../errors.js";
 /** 允许的端口；省略时按协议默认（80 / 443）。 */
 const ALLOWED_PORTS = new Set([80, 443]);
 
+/** 单个已通过公网校验的目标 IP 记录。 */
+export interface ResolvedAddress {
+	readonly address: string;
+	readonly family: 4 | 6;
+}
+
 export interface ResolvedTarget {
 	/** 规范化后的原始 URL（不含凭据）。 */
 	readonly url: URL;
-	/** 已通过校验的目标 IP 字面量。 */
+	/** 首选已通过校验的目标 IP 字面量。 */
 	readonly address: string;
-	/** 已通过校验的地址族。 */
+	/** 首选已通过校验的地址族。 */
 	readonly family: 4 | 6;
+	/** 全部已通过校验的公网候选地址（按 DNS 顺序去重），供双栈连接失败时依次回退。 */
+	readonly addresses?: readonly ResolvedAddress[];
 }
 
 /** 把 IPv4 点分地址解析为 32 位无符号整数；非法输入返回 undefined。 */
@@ -208,24 +216,32 @@ function raceWithSignal<T>(operation: () => Promise<T>, signal?: AbortSignal): P
 	});
 }
 
-/** 把主机名或 IP 字面量解析为已校验的公网地址。 */
-async function resolveAddress(
+/** 把主机名或 IP 字面量解析为全部已校验的公网地址列表。 */
+async function resolveAddresses(
 	hostname: string,
 	signal?: AbortSignal,
 	lookupFn: (hostname: string, options: { all: true; verbatim: true }) => Promise<Array<{ address: string; family: number }>> = lookup,
-): Promise<{ address: string; family: 4 | 6 } | undefined> {
+): Promise<ResolvedAddress[] | undefined> {
 	// URL 的 IPv6 主机名带方括号，`isIP` 不能直接识别，先剥掉再判断。
 	const literal = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 	const version = isIP(literal);
 	if (version !== 0) {
-		return isPublicIPAddress(literal) ? { address: literal, family: version === 6 ? 6 : 4 } : undefined;
+		return isPublicIPAddress(literal) ? [{ address: literal, family: version === 6 ? 6 : 4 }] : undefined;
 	}
 	const records = await raceWithSignal(() => lookupFn(hostname, { all: true, verbatim: true }), signal);
-	const usable = records.filter((record: { address: string }) => isPublicIPAddress(record.address));
+	const seen = new Set<string>();
+	const usable: ResolvedAddress[] = [];
+	for (const record of records) {
+		if (!isPublicIPAddress(record.address)) continue;
+		const family: 4 | 6 = record.family === 6 ? 6 : 4;
+		const key = `${family}:${record.address}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		usable.push({ address: record.address, family });
+	}
 	if (usable.length === 0) return undefined;
-	// 只返回已校验的地址；传输层用同一结果建连，不留出重新解析的窗口。
-	const chosen = usable[0]!;
-	return { address: chosen.address, family: chosen.family === 6 ? 6 : 4 };
+	// 只返回已校验的地址列表；传输层只允许按此列表建连，不留出重新解析的窗口。
+	return usable;
 }
 
 /**
@@ -262,10 +278,11 @@ export async function resolveFetchTarget(
 	}
 	if (parsed.hostname.length === 0) throw new FetchError("url 缺少主机名", "invalid_url");
 	try {
-		const resolved = await resolveAddress(parsed.hostname, signal, lookupFn);
+		const resolved = await resolveAddresses(parsed.hostname, signal, lookupFn);
 		checkSignal(signal);
 		if (resolved === undefined) throw new FetchError("目标不是公网地址", "blocked_url");
-		return { url: parsed, address: resolved.address, family: resolved.family };
+		const primary = resolved[0]!;
+		return { url: parsed, address: primary.address, family: primary.family, addresses: resolved };
 	} catch (error) {
 		checkSignal(signal);
 		if (error instanceof FetchError) throw error;
