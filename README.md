@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.14-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.15-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -52,9 +52,9 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 安装、更新或重新启用之后必须**完全退出 DSH 再启动**：宿主只在启动时组合 profile，运行中的进程不会重新加载插件条目。报错与处理见「排障」。
 
-顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举九个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1` 与当前发布线 `0.3.0-rc.1`／`0.3.0-rc.2`。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，以及 `0.3.0-rc.1` 起使用的稳定版 `4.2.0`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id。开发锁文件固定 RC5 测试基线。
+顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举十个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1` 与当前发布线 `0.3.0-rc.1`／`0.3.0-rc.2`／`0.3.0-rc.3`。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，以及 `0.3.0-rc.1` 起使用的稳定版 `4.2.0`（`0.3.0-rc.3` 为 `4.2.1`）。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id。开发锁文件固定 RC5 测试基线。
 
-声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5`；`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1` 与 `0.3.0-rc.2` 各跑过一次完整的宿主契约矩阵。
+声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5`；`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2` 与 `0.3.0-rc.3` 各跑过一次完整的宿主契约矩阵。
 
 | 宿主版本 | 该版本带来的变化 | 对本插件的影响 | 契约 |
 |---|---|---|---|
@@ -62,11 +62,12 @@ dsh plugin --profile my-profile add "link:$PWD"
 | `0.2.2-rc.2` | RC 迭代版；未改动提供方接口 | 无需适配 | 历史矩阵 |
 | `0.2.2-rc.3` | RC 迭代版；未改动提供方接口 | 无需适配 | 历史矩阵 |
 | `0.2.2-rc.4` | RC 迭代版；未改动提供方接口 | 无需适配 | 历史矩阵 |
-| `0.2.2-rc.5` | RC 线收尾版，当前发布线；就绪检查按模型步骤准入工具 | 提供方契约基线 | 10/10 |
+| `0.2.2-rc.5` | RC 线收尾版；就绪检查按模型步骤准入工具 | 提供方契约基线 | 10/10 |
 | `0.2.3-alpha.4` | **就绪语义重做**：改为「按 Agent 提供工具」，在 `agent/created` 与 `model/selection`／`request/header` 时以 `searchReady(llmProvider)`／`fetchReady(llmProvider)` 询问，并新增 `readiness.ts` | 本插件不实现 `ready()`，宿主按「匿名提供方默认可接纳」处理；必须在该代次复验 | 10/10 |
 | `0.3.0-alpha.1` | 宿主内部 `HarnessError` 从 `dsh-llm` 移到 `dsh-error`；`schemastery` 升到 3.20；cordis 升到 `4.2.0-alpha.4` | 提供方类型声明逐字相同 | 10/10 |
 | `0.3.0-rc.1` | 0.3.0 的 RC 版；cordis 升到稳定版 `4.2.0` | 提供方类型声明与 alpha.1 逐字相同 | 10/10 |
-| `0.3.0-rc.2` | 当前发布线；`dsh-web`、`dsh-package-manifest`、`dsh-error` 一并升到 rc.2，客户端新增可选插槽 `plugins.item.control` | 提供方类型声明与 rc.1 **逐字相同**；`dsh-client-ui-primitives` 除版本号外无差异；新增插槽本插件不使用 | 10/10 |
+| `0.3.0-rc.2` | `dsh-web`、`dsh-package-manifest`、`dsh-error` 一并升到 rc.2，客户端新增可选插槽 `plugins.item.control` | 提供方类型声明与 rc.1 **逐字相同**；`dsh-client-ui-primitives` 除版本号外无差异；新增插槽本插件不使用 | 10/10 |
+| `0.3.0-rc.3` | 当前发布线；`cordis` 升到 4.2.1、`schemastery` 升到 3.20.1；`dsh-api-remotes` 的 remote 契约只在 `agent-preset-registry` 与 `user-questions` 有变化；聊天预设收紧工具与工作目录提示，CUA 默认开启 | 提供方类型声明与 rc.2 **逐字相同**；`dsh-client-ui-primitives`、`dsh-client-locale`、`dsh-client-ui-settings`、`dsh-client-ui-slots` 除版本号外无差异；本插件使用的 credentials remote 契约未变 | 10/10 |
 
 未声明的只有 `0.2.3-alpha.1`–`alpha.3`：它们的变化都在 `dsh-tool-web` 层（参数错误改为带 `INVALID_ARGS` 的 `ToolArgsError`、DeepSeek 后端改依赖 `dsh-deepseek-auth`），不触达提供方接口，且已被 `alpha.4` 取代。**不是因为会坏而排除，而是因为没有逐个验证**：宁可明确拒绝，也不挂一个没跑过的「支持」。仍在这三个 alpha 上的用户升级到 `alpha.4` 即可安装。
 
