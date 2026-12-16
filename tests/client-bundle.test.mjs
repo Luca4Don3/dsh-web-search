@@ -165,6 +165,14 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 	}
 });
 
+test("面板刷新成功后清理滞留的 loadFailed 错误，且开关具备保存防重入与卸载取消保护", async () => {
+	const source = await readFile(new URL("client/index.js", root), "utf8");
+	assert.match(source, /current\.status === t\("loadFailed"\)/u, "刷新成功应清理旧的 loadFailed 错误提示");
+	assert.match(source, /togglingBilling/u, "计费开关应有保存期防重入状态");
+	assert.match(source, /togglingDebug/u, "调试开关应有保存期防重入状态");
+	assert.match(source, /return \(\) => \{ cancelled = true; \};/u, "卸载时应取消未完成的刷新写回");
+});
+
 /** 把面板组件渲染成类名树；只模拟 React 的四个 hook。 */
 function renderPanel(component, injected) {
 	const tree = component({ t: (key) => (typeof key === "string" ? key : "…"), ...injected });

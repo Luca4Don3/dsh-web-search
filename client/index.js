@@ -167,19 +167,22 @@ window.__ModuleLoader__.load({
 				draft: "",
 				allowBillable: false,
 				debugTiming: false,
+				togglingBilling: false,
+				togglingDebug: false,
 				status: null,
 				tone: "muted",
 				budget: undefined,
 			});
 			const patch = (next) => setState((current) => ({ ...current, ...next }));
 
-			const refresh = React.useCallback(async () => {
+			const refresh = React.useCallback(async (isCancelled = () => false) => {
 				let view;
 				try { view = await props.describe(); } catch (error) {
 					// 面板只显示一句人话，原始原因留给页面控制台，便于下次定位。
 					props.log?.("credentials.describe failed", error);
 					view = undefined;
 				}
+				if (isCancelled()) return;
 				if (view === undefined) {
 					patch({ phase: "ready", status: t("loadFailed"), tone: "error" });
 					return;
@@ -190,10 +193,25 @@ window.__ModuleLoader__.load({
 				try { debugTiming = props.debugTiming() === true; } catch { debugTiming = false; }
 				let budget;
 				try { budget = await props.budget(); } catch { budget = undefined; }
-				patch({ phase: "ready", configured: view.configured === true, writable: view.writable !== false, allowBillable, debugTiming, budget });
+				if (isCancelled()) return;
+				setState((current) => ({
+					...current,
+					phase: "ready",
+					configured: view.configured === true,
+					writable: view.writable !== false,
+					allowBillable,
+					debugTiming,
+					budget,
+					// 刷新成功后清除滞留的「读取失败」红字，保留「已保存/已清除」等成功提示。
+					...(current.tone === "error" && current.status === t("loadFailed") ? { status: null, tone: "muted" } : {}),
+				}));
 			}, [props.describe, props.allowBillable, props.debugTiming, props.budget, t]);
 
-			React.useEffect(() => { void refresh(); }, [refresh]);
+			React.useEffect(() => {
+				let cancelled = false;
+				void refresh(() => cancelled);
+				return () => { cancelled = true; };
+			}, [refresh]);
 
 			const busy = state.phase === "saving";
 			const locked = state.writable === false;
@@ -242,23 +260,27 @@ window.__ModuleLoader__.load({
 				patch({ phase: "ready", status: t("cooldownCleared")(cleared), tone: cleared > 0 ? "ok" : "muted" });
 			};
 			const onToggleDebug = async (next) => {
-				patch({ debugTiming: next });
+				if (state.togglingDebug) return;
+				patch({ debugTiming: next, togglingDebug: true, status: null, tone: "muted" });
 				try {
 					const saved = await props.setDebugTiming(next);
 					if (saved === false) throw new Error("not saved");
+					patch({ togglingDebug: false });
 				} catch {
-					patch({ debugTiming: !next, status: t("debugFailed"), tone: "error" });
+					patch({ debugTiming: !next, togglingDebug: false, status: t("debugFailed"), tone: "error" });
 				}
 			};
 
 			const onToggleBilling = async (next) => {
-				// 开关即时落盘：与官方设置页的开关一致，不额外要求点保存。
-				patch({ allowBillable: next, status: null, tone: "muted" });
+				if (state.togglingBilling) return;
+				// 开关即时落盘：与官方设置页的开关一致，不额外要求点保存；保存期间防重入。
+				patch({ allowBillable: next, togglingBilling: true, status: null, tone: "muted" });
 				try {
 					const saved = await props.setAllowBillable(next);
 					if (saved === false) throw new Error("not saved");
+					patch({ togglingBilling: false });
 				} catch {
-					patch({ allowBillable: !next, status: t("billingFailed"), tone: "error" });
+					patch({ allowBillable: !next, togglingBilling: false, status: t("billingFailed"), tone: "error" });
 				}
 			};
 
@@ -292,7 +314,7 @@ window.__ModuleLoader__.load({
 						),
 						h(primitives.Switch, {
 							checked: state.allowBillable,
-							disabled: busy,
+							disabled: busy || state.togglingBilling,
 							label: t("billingTitle"),
 							onChange: onToggleBilling,
 						}),
@@ -305,7 +327,7 @@ window.__ModuleLoader__.load({
 						),
 						h(primitives.Switch, {
 							checked: state.debugTiming,
-							disabled: busy,
+							disabled: busy || state.togglingDebug,
 							label: t("debugTitle"),
 							onChange: onToggleDebug,
 						}),
