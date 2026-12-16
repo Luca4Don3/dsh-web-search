@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
-import { track } from "../helpers/temp.mjs";
+import { track, trackBase } from "../helpers/temp.mjs";
 
 const jiti = createJiti(import.meta.url);
 const core = await jiti.import(fileURLToPath(new URL("../../src/quota/core.ts", import.meta.url)));
@@ -20,8 +20,8 @@ const salt = randomBytes(32).toString("base64");
 function testDir(label) {
 	// 干净检出时夹具根目录不存在，测试自己建立，不依赖手工验收产物。
 	mkdirSync(ROOT, { recursive: true, mode: 0o700 });
-	// 根目录与每个用例目录都登记：跑完统一删除，不再长期留在 .temp。
-	track(ROOT);
+	// 共享基目录仅在空目录时 rmdir，避免并发测试文件互相递归删掉夹具。
+	trackBase(ROOT);
 	return track(join(ROOT, `quota-state-${label}-${Date.now()}-${randomBytes(6).toString("hex")}`));
 }
 
