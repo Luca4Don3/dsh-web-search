@@ -239,6 +239,12 @@ export class FreeFirstProvider implements WebSearchProvider {
 	readonly description = {
 		en: "Free-first search: anonymous channels (Exa, Parallel, Tavily, Firecrawl, TinyFish, SearXNG) run before anything billable; billable channels (Exa, Tavily, Parallel, Firecrawl, SerpApi) run only after billing is allowed and anonymous channels fail.",
 		zh: "匿名优先搜索：先试 Exa、Parallel、Tavily、Firecrawl、TinyFish、SearXNG 等匿名通道；只有显式授权计费、且匿名通道全部失败后才用计费通道。",
+		ja: "匿名優先検索：Exa、Parallel、Tavily、Firecrawl、TinyFish、SearXNG などの匿名チャネルを最初に試し、課金を明示的に許可したうえで匿名チャネルがすべて失敗した場合にのみ、課金チャネル（Exa、Tavily、Parallel、Firecrawl、SerpApi）を使用します。",
+		es: "Búsqueda con prioridad a lo gratuito: los canales anónimos (Exa, Parallel, Tavily, Firecrawl, TinyFish, SearXNG) se ejecutan antes que cualquier opción facturable; los canales facturables (Exa, Tavily, Parallel, Firecrawl, SerpApi) solo se usan tras autorizar el cobro y cuando todos los canales anónimos fallan.",
+		fr: "Recherche priorisant le gratuit : les canaux anonymes (Exa, Parallel, Tavily, Firecrawl, TinyFish, SearXNG) sont tentés avant toute option payante ; les canaux payants (Exa, Tavily, Parallel, Firecrawl, SerpApi) ne sont utilisés qu'après autorisation de facturation et si tous les canaux anonymes échouent.",
+		de: "Kostenlose Suche zuerst: Anonyme Kanäle (Exa, Parallel, Tavily, Firecrawl, TinyFish, SearXNG) laufen vor allen kostenpflichtigen Optionen; kostenpflichtige Kanäle (Exa, Tavily, Parallel, Firecrawl, SerpApi) werden erst nach ausdrücklicher Freigabe und nur dann verwendet, wenn alle anonymen Kanäle fehlschlagen.",
+		ru: "Поиск с приоритетом бесплатных каналов: анонимные каналы (Exa, Parallel, Tavily, Firecrawl, TinyFish, SearXNG) запускаются раньше платных; платные каналы (Exa, Tavily, Parallel, Firecrawl, SerpApi) используются только после явного разрешения оплаты и если все анонимные каналы не сработали.",
+		pt: "Pesquisa com prioridade para o gratuito: canais anônimos (Exa, Parallel, Tavily, Firecrawl, TinyFish, SearXNG) rodam antes de qualquer opção cobrável; canais cobráveis (Exa, Tavily, Parallel, Firecrawl, SerpApi) só são usados após autorização de cobrança e se todos os canais anônimos falharem.",
 	};
 	private disposed = false;
 
@@ -324,6 +330,12 @@ export class LocalFirstFetchProvider implements WebFetchProvider {
 	readonly description = {
 		en: "Fetches public URLs directly from this machine: no scripts, no cookies, no credentials, and no remote fallback. Private, loopback and cloud-metadata addresses are refused; a non-2xx response is returned as a result.",
 		zh: "本地直连抓取：不执行网页脚本、不携带 Cookie 或凭据，也没有远程回退；拒绝私有、回环与云元数据地址，非 2xx 响应作为结果返回。",
+		ja: "ローカルから公開 URL を直接取得します。スクリプト、Cookie、認証情報は使わず、リモートへのフォールバックもありません。プライベート、ループバック、クラウドメタデータのアドレスは拒否し、2xx 以外の応答は結果として返します。",
+		es: "Obtiene URL públicas directamente desde esta máquina: sin scripts, cookies, credenciales ni respaldo remoto. Rechaza direcciones privadas, de bucle local y de metadatos en la nube; una respuesta que no sea 2xx se devuelve como resultado.",
+		fr: "Récupère directement des URL publiques depuis cette machine : sans scripts, cookies, identifiants ni repli distant. Refuse les adresses privées, de bouclage et de métadonnées cloud ; une réponse non 2xx est renvoyée comme résultat.",
+		de: "Ruft öffentliche URLs direkt von diesem Rechner ab: keine Skripte, Cookies, Anmeldedaten und kein Remote-Fallback. Private, Loopback- und Cloud-Metadaten-Adressen werden abgelehnt; eine Nicht-2xx-Antwort wird als Ergebnis zurückgegeben.",
+		ru: "Загружает публичные URL напрямую с этой машины: без скриптов, cookie, учётных данных и удалённого резерва. Приватные адреса, адреса обратной петли и метаданных облака отклоняются; ответ с кодом не 2xx возвращается как результат.",
+		pt: "Busca URLs públicas diretamente desta máquina: sem scripts, cookies, credenciais ou fallback remoto. Endereços privados, de loopback e de metadados da nuvem são recusados; uma resposta não 2xx é retornada como resultado.",
 	};
 	private disposed = false;
 	/** 在途抓取的取消控制器：卸载时必须一并撤销，否则旧请求仍会返回正文。 */
