@@ -34,6 +34,7 @@ import {
 	readWebFetchConfig,
 } from "../fetch/config.js";
 import { DEFAULT_MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES } from "../shared/response-body.js";
+import { createRateLimiter, type RateLimiter, type RateLimitDecision } from "../shared/rate-limit.js";
 
 export const name = "web-search";
 export const inject = ["web"];
@@ -90,6 +91,10 @@ export const Config: z<any, any> = z.object({
 	billableRequiresBudget: z.boolean().default(false),
 	// volatile：插件页的「调试日志」开关直接写这个字段，无需改 YAML 或重启。
 	debugTiming: z.boolean().default(false).volatile(),
+	/** 每个调用方每分钟允许的搜索/抓取调用数；0 关闭。调用方取当前 DSH 会话，拿不到时全局共享。 */
+	rateLimitPerMinute: z.number().step(1).min(0).max(6000).default(60),
+	/** 令牌桶突发容量；默认 30。 */
+	rateLimitBurst: z.number().step(1).min(1).max(1000).default(30),
 	/** 匿名阶段的最大在途请求数（含对冲副本）；1 为严格串行。 */
 	anonymousConcurrency: z.number().step(1).min(1).max(16).default(3),
 	/** 是否启用对冲式并发：慢通道到点才复制一条，先返回者胜出。 */
@@ -112,6 +117,8 @@ export interface DshConfig {
   exaDailyBudgetUsd?: number;
   billableRequiresBudget?: boolean;
   debugTiming?: VolatileFlag;
+  rateLimitPerMinute?: number;
+  rateLimitBurst?: number;
   anonymousConcurrency?: number;
   anonymousHedge?: boolean;
   providerAffinity?: boolean;
@@ -220,6 +227,41 @@ export async function resolveHostKey(
 	}
 }
 
+/** 当前 DSH 会话的限流键；拿不到时退回全局键（所有调用方共享更严格的额度）。 */
+function currentCallerKey(ctx: unknown): string {
+	try {
+		const get = (ctx as { get?: (name: string) => unknown }).get;
+		const agents = typeof get === "function" ? get.call(ctx, "agents") as { currentInitiator?: () => unknown } | undefined : undefined;
+		const initiator = agents?.currentInitiator?.();
+		const session = (initiator as { session?: unknown } | undefined)?.session as {
+			id?: unknown;
+			sessionId?: unknown;
+			header?: { id?: unknown };
+		} | undefined;
+		const id = session?.id ?? session?.sessionId ?? session?.header?.id;
+		if (typeof id === "string" && id.length > 0 && id.length <= 200) return id;
+		if (typeof id === "number" && Number.isFinite(id)) return String(id);
+	} catch {
+		// 宿主没有 agents 服务或读取失败时退回全局。
+	}
+	return "global";
+}
+
+function takeRateLimit(limiter: RateLimiter | undefined, callerKey: (() => string) | undefined): RateLimitDecision | undefined {
+	if (limiter === undefined) return undefined;
+	let key = "global";
+	try {
+		key = callerKey?.() ?? "global";
+	} catch {
+		// 读取会话失败时退回全局，不能因为限流键异常放行。
+	}
+	return limiter.take(key);
+}
+
+function rateLimitMessage(kind: "搜索" | "抓取", retryAfterMs: number): string {
+	return `${kind}请求过于频繁，请 ${Math.max(1, Math.ceil(retryAfterMs / 1000))} 秒后重试`;
+}
+
 /** 遵循官方 DSH_HOME 的路径规则，但不读取任何宿主配置或凭据文件。 */
 export function defaultStateDirectory(env: Readonly<Record<string, string | undefined>> = process.env): string {
 	const selected = env.DSH_HOME?.trim();
@@ -252,6 +294,8 @@ export class FreeFirstProvider implements WebSearchProvider {
 		private readonly engine: SearchEngine,
 		/** 计费通道的使用记录出口；只写日志，不进入模型可见正文。 */
 		private readonly onKeyedUse?: (result: AnnotatedSearchResult) => void,
+		private readonly rateLimiter?: RateLimiter,
+		private readonly callerKey?: () => string,
 	) {}
 
 	available(): boolean {
@@ -260,6 +304,8 @@ export class FreeFirstProvider implements WebSearchProvider {
 
 	async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
 		if (this.disposed) throw new WebError("搜索提供方已关闭", "WEB_PROVIDER_UNAVAILABLE");
+		const limited = takeRateLimit(this.rateLimiter, this.callerKey);
+		if (limited !== undefined && !limited.allowed) throw new WebError(rateLimitMessage("搜索", limited.retryAfterMs), "WEB_SEARCH_RATE_LIMITED");
 		try {
 			const query = { query: request.query, ...(request.maxResults === undefined ? {} : { maxResults: request.maxResults }) };
 			const engine = this.engine as Partial<DetailedSearchEngine>;
@@ -345,6 +391,8 @@ export class LocalFirstFetchProvider implements WebFetchProvider {
 		private readonly config: ReturnType<typeof readWebFetchConfig>,
 		/** 传输层依赖：生产用默认实现，测试可注入离线替身。 */
 		private readonly dependencies: FetchDependencies = {},
+		private readonly rateLimiter?: RateLimiter,
+		private readonly callerKey?: () => string,
 	) {}
 
 	available(): boolean {
@@ -353,6 +401,8 @@ export class LocalFirstFetchProvider implements WebFetchProvider {
 
 	async fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult> {
 		if (this.disposed) throw new WebError("抓取提供方已关闭", "WEB_PROVIDER_UNAVAILABLE");
+		const limited = takeRateLimit(this.rateLimiter, this.callerKey);
+		if (limited !== undefined && !limited.allowed) throw new WebError(rateLimitMessage("抓取", limited.retryAfterMs), "WEB_FETCH_RATE_LIMITED");
 		const controller = new AbortController();
 		this.active.add(controller);
 		const forward = (): void => controller.abort();
@@ -492,6 +542,12 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			if (typeof stateDirectory !== "string" || stateDirectory.length === 0 || !isAbsolute(stateDirectory)) {
 				throw new WebError("冷却状态目录必须为绝对路径", "WEB_SEARCH_INVALID_CONFIG");
 			}
+			const rateLimiter = createRateLimiter({
+				perMinute: config.rateLimitPerMinute ?? 60,
+				burst: config.rateLimitBurst ?? 30,
+				...(dependencies.clock === undefined ? {} : { now: dependencies.clock }),
+			});
+			const callerKey = (): string => currentCallerKey(ctx);
 			// 环境变量优先，其次 DSH 凭据域；测试注入的解析器保持最高优先级。
 			const env = dependencies.env ?? process.env;
 			const resolveKey = dependencies.resolveKey ?? ((provider: ProviderId, signal: AbortSignal) => resolveHostKey(ctx, provider, env, signal));
@@ -533,14 +589,14 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			} catch {
 				throw new WebError("插件配置无效", "WEB_SEARCH_INVALID_CONFIG");
 			}
-			const provider = new FreeFirstProvider(engine, (result) => logChannelUse(ctx, result));
+			const provider = new FreeFirstProvider(engine, (result) => logChannelUse(ctx, result), rateLimiter, callerKey);
 			const fetchConfig = readWebFetchConfig({
 				PI_WEB_FETCH_TIMEOUT_MS: String(config.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS),
 				PI_WEB_FETCH_MAX_RESPONSE_BYTES: String(config.fetchMaxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES),
 				PI_WEB_FETCH_MAX_CHARS: String(config.fetchMaxChars ?? DEFAULT_FETCH_MAX_CHARS),
 				PI_WEB_FETCH_MAX_REDIRECTS: String(config.fetchMaxRedirects ?? DEFAULT_FETCH_MAX_REDIRECTS),
 			});
-			const fetcher = new LocalFirstFetchProvider(fetchConfig);
+			const fetcher = new LocalFirstFetchProvider(fetchConfig, undefined, rateLimiter, callerKey);
 			// 只给插件页用：不额外生成「设置 → 内置插件」里的自动页面，避免同一个开关出现两处。
 			try {
 				const settings = (ctx as { get?: (name: string) => unknown }).get?.("settings");
