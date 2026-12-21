@@ -114,9 +114,22 @@ test("解析返回的地址必须是已校验的那个，不能留给传输层�
 	assert.equal(target.url.port, "", "省略端口时不由本层补默认端口");
 });
 
-test("解析失败与 DNS 拒绝都归入固定分类，不泄漏原始错误", async () => {
-	await assert.rejects(module_.resolveFetchTarget("http://nonexistent.invalid.tld.for.tests/"), (error) => {
-		assert.ok(error.kind === "blocked_url" || error.kind === "invalid_url");
+test("DNS 解析失败归入 dns_failed，且不把原始错误挂到对外错误上", async () => {
+	const lookup = async () => {
+		throw Object.assign(new Error("getaddrinfo ENOTFOUND example.invalid"), { code: "ENOTFOUND" });
+	};
+	await assert.rejects(module_.resolveFetchTarget("http://example.invalid/", undefined, lookup), (error) => {
+		assert.equal(error.kind, "dns_failed");
+		assert.match(error.message, /DNS|ENOTFOUND/u);
+		assert.equal(error.cause, undefined);
+		return true;
+	});
+});
+
+test("DNS 返回的地址全部非公网时仍按 blocked_url 拒绝", async () => {
+	const lookup = async () => [{ address: "127.0.0.1", family: 4 }];
+	await assert.rejects(module_.resolveFetchTarget("http://private.example/", undefined, lookup), (error) => {
+		assert.equal(error.kind, "blocked_url");
 		return true;
 	});
 });

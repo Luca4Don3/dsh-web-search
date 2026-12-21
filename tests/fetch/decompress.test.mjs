@@ -81,9 +81,9 @@ test("损坏 gzip 与传输中断明确失败且清理解压流", async () => {
 			response.destroy();
 		}
 	}, async (base) => {
-		for (const path of ["/broken", "/interrupted"]) {
+		for (const [path, kind] of [["/broken", "network_error"], ["/interrupted", "connection_interrupted"]]) {
 			await assert.rejects(client.httpFetch(request(base, path)), (error) => {
-				assert.equal(error.kind, "network_error");
+				assert.equal(error.kind, kind, path);
 				return true;
 			});
 		}

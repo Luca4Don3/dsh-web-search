@@ -11,6 +11,12 @@ export type FetchErrorKind =
 	| "blocked_url"
 	| "http_error"
 	| "network_error"
+	| "dns_failed"
+	| "connection_refused"
+	| "connection_timeout"
+	| "certificate_invalid"
+	| "connection_interrupted"
+	| "network_unreachable"
 	| "timeout"
 	| "aborted"
 	| "response_too_large"
@@ -31,6 +37,10 @@ export class FetchError extends Error {
 	}
 
 	get retryable(): boolean {
-		return this.kind === "remote_unavailable" || this.kind === "network_error";
+		return this.kind === "remote_unavailable"
+			|| this.kind === "network_error"
+			|| this.kind === "connection_timeout"
+			|| this.kind === "connection_interrupted"
+			|| this.kind === "network_unreachable";
 	}
 }

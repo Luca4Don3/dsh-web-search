@@ -12,6 +12,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { FetchError } from "../errors.js";
+import { classifyTransportFailure } from "./failure.js";
 
 /** 允许的端口；省略时按协议默认（80 / 443）。 */
 const ALLOWED_PORTS = new Set([80, 443]);
@@ -286,6 +287,8 @@ export async function resolveFetchTarget(
 	} catch (error) {
 		checkSignal(signal);
 		if (error instanceof FetchError) throw error;
+		const failure = classifyTransportFailure(error);
+		if (failure.kind !== "network_error") throw new FetchError(failure.message, failure.kind);
 		throw new FetchError("目标地址解析失败", "blocked_url");
 	}
 }

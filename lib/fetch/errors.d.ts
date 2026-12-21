@@ -5,7 +5,7 @@
  * 不互相 import，避免升级其中一个破坏另一个。
  */
 /** 抓取失败的固定分类；`FetchError.kind` 只使用这些值。 */
-export type FetchErrorKind = "invalid_url" | "blocked_url" | "http_error" | "network_error" | "timeout" | "aborted" | "response_too_large" | "unsupported_content" | "extraction_failed" | "remote_unavailable" | "remote_blocked";
+export type FetchErrorKind = "invalid_url" | "blocked_url" | "http_error" | "network_error" | "dns_failed" | "connection_refused" | "connection_timeout" | "certificate_invalid" | "connection_interrupted" | "network_unreachable" | "timeout" | "aborted" | "response_too_large" | "unsupported_content" | "extraction_failed" | "remote_unavailable" | "remote_blocked";
 /** 带分类的抓取错误；分类是固定字符串，不回显调用方输入或上游原文。 */
 export declare class FetchError extends Error {
     readonly kind: FetchErrorKind;
