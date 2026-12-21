@@ -74,6 +74,12 @@ export declare class FreeFirstProvider implements WebSearchProvider {
     readonly description: {
         en: string;
         zh: string;
+        ja: string;
+        es: string;
+        fr: string;
+        de: string;
+        ru: string;
+        pt: string;
     };
     private disposed;
     constructor(engine: SearchEngine, 
@@ -94,6 +100,12 @@ export declare class LocalFirstFetchProvider implements WebFetchProvider {
     readonly description: {
         en: string;
         zh: string;
+        ja: string;
+        es: string;
+        fr: string;
+        de: string;
+        ru: string;
+        pt: string;
     };
     private disposed;
     /** 在途抓取的取消控制器：卸载时必须一并撤销，否则旧请求仍会返回正文。 */
