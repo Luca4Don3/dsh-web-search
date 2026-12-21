@@ -255,6 +255,7 @@ dsh-web-search: 已注册搜索提供方 free-first 与抓取提供方 local-fir
 - 抓取网络错误按系统错误码细分：DNS、连接拒绝、连接超时、证书、连接中断与不可达分别返回 `WEB_FETCH_DNS_FAILED`、`WEB_FETCH_CONNECTION_REFUSED`、`WEB_FETCH_CONNECTION_TIMEOUT`、`WEB_FETCH_CERTIFICATE_INVALID`、`WEB_FETCH_CONNECTION_INTERRUPTED`、`WEB_FETCH_NETWORK_UNREACHABLE`；无法归类时回退 `WEB_FETCH_NETWORK_ERROR`。
 - 搜索结果按规范化 URL（忽略片段、跟踪参数与 www 差异）去重后做域名多样化排序：同一站点最多两条先出现，其余按原顺序保留，不丢结果。
 - 查询中的 `site:` / `-site:` 作为来源硬过滤：`site:` 接受该域及其子域，`-site:` 优先；查询词仍原样发给上游。
+- 同一查询的并发调用共享在途请求；只有所有等待者都取消时才中止共享的上游请求。
 - 两个宿主的单元测试全部离线；这不等于真实桌面安装、真实密钥库写入或服务商网络验收。
 
 ## 开发验证
