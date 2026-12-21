@@ -15,6 +15,7 @@ import type { ProviderId } from "../search/contracts.js";
 import type { SearchEngine } from "../search/contracts.js";
 import { type FetchDependencies } from "../fetch/index.js";
 import { readWebFetchConfig } from "../fetch/config.js";
+import { type RateLimiter } from "../shared/rate-limit.js";
 export declare const name = "web-search";
 export declare const inject: string[];
 export declare const PROVIDER_ID = "free-first";
@@ -38,6 +39,8 @@ export interface DshConfig {
     exaDailyBudgetUsd?: number;
     billableRequiresBudget?: boolean;
     debugTiming?: VolatileFlag;
+    rateLimitPerMinute?: number;
+    rateLimitBurst?: number;
     anonymousConcurrency?: number;
     anonymousHedge?: boolean;
     providerAffinity?: boolean;
@@ -65,6 +68,8 @@ export declare class FreeFirstProvider implements WebSearchProvider {
     private readonly engine;
     /** 计费通道的使用记录出口；只写日志，不进入模型可见正文。 */
     private readonly onKeyedUse?;
+    private readonly rateLimiter?;
+    private readonly callerKey?;
     readonly id = "free-first";
     /**
      * 显示名与说明是宿主 0.2.2-rc.5 起新增的可选字段：支持的版本在提供方选择器里
@@ -84,7 +89,7 @@ export declare class FreeFirstProvider implements WebSearchProvider {
     private disposed;
     constructor(engine: SearchEngine, 
     /** 计费通道的使用记录出口；只写日志，不进入模型可见正文。 */
-    onKeyedUse?: ((result: AnnotatedSearchResult) => void) | undefined);
+    onKeyedUse?: ((result: AnnotatedSearchResult) => void) | undefined, rateLimiter?: RateLimiter | undefined, callerKey?: (() => string) | undefined);
     available(): boolean;
     search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;
     dispose(): Promise<void>;
@@ -94,6 +99,8 @@ export declare class LocalFirstFetchProvider implements WebFetchProvider {
     private readonly config;
     /** 传输层依赖：生产用默认实现，测试可注入离线替身。 */
     private readonly dependencies;
+    private readonly rateLimiter?;
+    private readonly callerKey?;
     readonly id = "local-first";
     /** 见 `FreeFirstProvider.title`：老版本宿主忽略这两个可选字段。 */
     readonly title = "\u672C\u5730\u76F4\u8FDE\u6293\u53D6";
@@ -112,7 +119,7 @@ export declare class LocalFirstFetchProvider implements WebFetchProvider {
     private readonly active;
     constructor(config: ReturnType<typeof readWebFetchConfig>, 
     /** 传输层依赖：生产用默认实现，测试可注入离线替身。 */
-    dependencies?: FetchDependencies);
+    dependencies?: FetchDependencies, rateLimiter?: RateLimiter | undefined, callerKey?: (() => string) | undefined);
     available(): boolean;
     fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
     dispose(): void;

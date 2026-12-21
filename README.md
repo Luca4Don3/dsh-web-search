@@ -151,6 +151,8 @@ pi install "$PWD"
 | `stateDirectory` | `$DSH_HOME/config/web-search` | 冷却与额度账本目录 |
 | `cacheTtlMs` | `0` | 成功结果内存缓存时长（毫秒，`0` 关闭） |
 | `debugTiming` | `false` | 把每次通道尝试写入宿主日志与 `stateDirectory/timing.log` |
+| `rateLimitPerMinute` | `60` | 每个 DSH 会话每分钟允许的搜索/抓取调用数；`0` 关闭，拿不到会话时全局共享 |
+| `rateLimitBurst` | `30` | 令牌桶突发容量 |
 | `exaMonthlyBudgetUsd` | `10` | Exa 月度赠金额度（美元），用尽后跳过密钥通道 |
 | `exaDailyBudgetUsd` | `1` | Exa 每日计费上限（美元），`0` 表示不设上限 |
 | `billableRequiresBudget` | `false` | 账本余额为 0 时是否连其他计费通道一并停用 |
