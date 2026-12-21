@@ -253,7 +253,7 @@ dsh-web-search: 已注册搜索提供方 free-first 与抓取提供方 local-fir
 - 额度预检只回答「当前是否付得起」，不能证明账户免费，也不提供跨进程账单硬上限。
 - 抓取拒绝私有段、回环、链路本地与云元数据地址，不执行网页脚本，不携带 Cookie。
 - 抓取网络错误按系统错误码细分：DNS、连接拒绝、连接超时、证书、连接中断与不可达分别返回 `WEB_FETCH_DNS_FAILED`、`WEB_FETCH_CONNECTION_REFUSED`、`WEB_FETCH_CONNECTION_TIMEOUT`、`WEB_FETCH_CERTIFICATE_INVALID`、`WEB_FETCH_CONNECTION_INTERRUPTED`、`WEB_FETCH_NETWORK_UNREACHABLE`；无法归类时回退 `WEB_FETCH_NETWORK_ERROR`。
-- 搜索结果按 URL 去重后做域名多样化排序：同一站点最多两条先出现，其余按原顺序保留，不丢结果。
+- 搜索结果按规范化 URL（忽略片段、跟踪参数与 www 差异）去重后做域名多样化排序：同一站点最多两条先出现，其余按原顺序保留，不丢结果。
 - 两个宿主的单元测试全部离线；这不等于真实桌面安装、真实密钥库写入或服务商网络验收。
 
 ## 开发验证

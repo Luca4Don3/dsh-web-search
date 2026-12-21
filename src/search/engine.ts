@@ -38,6 +38,7 @@ import { ANONYMOUS_PROVIDER_ORDER, BILLABLE_PROVIDER_ORDER, getProviderMetadata,
 import { parseMcpBlocks } from "./mcp-protocol.js";
 import { DEFAULT_MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES, readResponseTextLimited } from "../shared/response-body.js";
 import { parseRetryAfter, RETRY_AFTER_MAX_MS } from "../shared/retry-after.js";
+import { canonicalSourceKey } from "./url.js";
 import { collapseLineBreaks, escapeMarkdownLabel, escapeMarkdownUrl } from "../shared/markdown.js";
 import { safeSlice } from "../shared/truncate.js";
 import { MAX_SECRET_CHARS, redactSecrets } from "../shared/redact.js";
@@ -312,10 +313,20 @@ function diversifySources(sources: readonly SearchSource[], limit: number): Sear
 			return url;
 		}
 	};
+	// 先按规范化 URL 去掉同一资源的不同跟踪参数/片段/www 变体；
+	// 保留第一次出现的 URL，展示时仍用它。
+	const seen = new Set<string>();
+	const unique: SearchSource[] = [];
+	for (const source of sources) {
+		const key = canonicalSourceKey(source.url);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		unique.push(source);
+	}
 	const counts = new Map<string, number>();
 	const primary: SearchSource[] = [];
 	const overflow: SearchSource[] = [];
-	for (const source of sources) {
+	for (const source of unique) {
 		const host = hostOf(source.url);
 		const count = counts.get(host) ?? 0;
 		if (count < perDomain) {
@@ -847,8 +858,8 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				return [];
 			})
 			.filter((source) => {
-				if (seen.has(source.url)) return false;
-				seen.add(source.url);
+				if (seen.has(canonicalSourceKey(source.url))) return false;
+				seen.add(canonicalSourceKey(source.url));
 				return true;
 			})
 			.slice(0, numResults);
@@ -1429,8 +1440,8 @@ export function extractSources(text: string, maxResults = 20): SearchSource[] {
 	const sources: SearchSource[] = [];
 	for (const block of text.split(/\r?\n(?:-{3,}|\*{3,})\r?\n/u)) {
 		const source = parseExaBlock(block);
-		if (source === undefined || seen.has(source.url)) continue;
-		seen.add(source.url);
+		if (source === undefined || seen.has(canonicalSourceKey(source.url))) continue;
+		seen.add(canonicalSourceKey(source.url));
 		sources.push(source);
 	}
 	if (sources.length > 0) return sources.slice(0, maxResults);
@@ -1451,8 +1462,8 @@ function parseParallelJson(text: string): SearchSource[] | undefined {
 	for (const item of envelope.results as Record<string, unknown>[]) {
 		if (item === null || typeof item !== "object") continue;
 		const url = typeof item.url === "string" ? item.url : undefined;
-		if (url === undefined || url.length === 0 || seen.has(url) || !isHttpUrl(url)) continue;
-		seen.add(url);
+		if (url === undefined || url.length === 0 || seen.has(canonicalSourceKey(url)) || !isHttpUrl(url)) continue;
+		seen.add(canonicalSourceKey(url));
 		const title = typeof item.title === "string" ? item.title.trim() : undefined;
 		const excerpt = Array.isArray(item.excerpts) ? (item.excerpts as unknown[]).find((value): value is string => typeof value === "string" && value.trim().length > 0) : undefined;
 		const publishedAt = typeof item.publish_date === "string" && item.publish_date.length > 0 ? item.publish_date : undefined;
@@ -1508,8 +1519,8 @@ function extractSourcesByLines(text: string): SearchSource[] {
 		const matches = lines[index]!.matchAll(/https?:\/\/[^\s<>()"'\]`]+/gu);
 		for (const match of matches) {
 			const url = match[0].replace(/[.,;:!?)\]]+$/u, "");
-			if (seen.has(url) || !isHttpUrl(url)) continue;
-			seen.add(url);
+			if (seen.has(canonicalSourceKey(url)) || !isHttpUrl(url)) continue;
+			seen.add(canonicalSourceKey(url));
 			const previous = index > 0 ? lines[index - 1] : undefined;
 			const next = index + 1 < lines.length ? lines[index + 1] : undefined;
 			const title = isUrlLine(previous) ? undefined : previous;
