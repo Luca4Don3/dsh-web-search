@@ -36,6 +36,7 @@ import { buildTinyFishHeaders, buildTinyFishPayload, parseTinyFishResults, TINYF
 import { apiHttpKind, buildApiRequest, isApiBackend, parseApiResponse } from "./search-api.js";
 import { ANONYMOUS_PROVIDER_ORDER, BILLABLE_PROVIDER_ORDER, getProviderMetadata, isProviderId } from "./registry.js";
 import { parseMcpBlocks } from "./mcp-protocol.js";
+import { parseSearchHints, sourceMatchesHints, type SearchHints } from "./hints.js";
 import { DEFAULT_MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES, readResponseTextLimited } from "../shared/response-body.js";
 import { parseRetryAfter, RETRY_AFTER_MAX_MS } from "../shared/retry-after.js";
 import { canonicalSourceKey } from "./url.js";
@@ -626,6 +627,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 
 	async function searchOnce(step: RouteStep, request: Required<Pick<SearchRequest, "query" | "maxResults">> & Pick<SearchRequest, "provider">, budget: TotalBudget, signal: AbortSignal | undefined, controller: AbortController, secrets: readonly string[], run: { readonly id: number; readonly startedAt: number }): Promise<{ text: string; sources: SearchSource[]; attempts: number }> {
 		const { backend, channel } = step;
+		const hints = parseSearchHints(request.query);
 		const credential = channel === "key" ? step.apiKey : undefined;
 		const quotaChannel: QuotaChannel = channel === "free" ? "anonymous" : "key";
 		// 计时只做诊断：没有回调时这里全部是空操作。
@@ -647,7 +649,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			const cooldown = quota.getCooldown(backend, quotaChannel, credential, settings.cooldownOverrideMs);
 			if (cooldown !== undefined) throw new BackendError(`通道正在冷却，剩余约 ${Math.ceil(cooldown.remainingMs / 1000)} 秒；本次未发送网络请求`, "quota_preflight");
 			try {
-				const result = await dispatchOnce(step, request, budget, signal, controller, () => { attempts++; }, secrets);
+				const result = await dispatchOnce(step, request, budget, signal, controller, () => { attempts++; }, secrets, hints);
 				emit("ok");
 				return { ...result, attempts };
 			} catch (error) {
@@ -676,7 +678,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 	}
 
 	/** 单次请求：额度预检 → 发送 → 有界读体 → 解析。 */
-	async function dispatchOnce(step: RouteStep, request: { query: string; maxResults: number }, budget: TotalBudget, signal: AbortSignal | undefined, controller: AbortController, onDispatch: () => void, secrets: readonly string[]): Promise<{ text: string; sources: SearchSource[] }> {
+	async function dispatchOnce(step: RouteStep, request: { query: string; maxResults: number }, budget: TotalBudget, signal: AbortSignal | undefined, controller: AbortController, onDispatch: () => void, secrets: readonly string[], hints: SearchHints): Promise<{ text: string; sources: SearchSource[] }> {
 		const { backend, channel } = step;
 		const credential = channel === "key" ? step.apiKey : undefined;
 		let reservation: Extract<ReturnType<typeof quota.reserve>, { status: "reserved" }>["reservation"] | undefined;
@@ -767,7 +769,7 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 				throw denied;
 			}
 			const body = await readResponseTextLimited(response, settings.maxResponseBytes, child);
-			const parsed = parseResult(step, body, request.maxResults);
+			const parsed = parseResult(step, body, request.maxResults, hints);
 			quota.recordSuccess(backend, channel === "free" ? "anonymous" : "key", credential);
 			return parsed;
 		} catch (error) {
@@ -831,11 +833,13 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 		return { url, method: "POST", headers, body: JSON.stringify(payload) };
 	}
 
-	function parseResult(step: RouteStep, body: string, numResults: number): { text: string; sources: SearchSource[] } {
+	function parseResult(step: RouteStep, body: string, numResults: number, hints: SearchHints): { text: string; sources: SearchSource[] } {
 		const { backend, channel } = step;
 		if (isApiBackend(backend) && !(backend === "exa" && channel === "free")) {
 			const sources = diversifySources(parseApiResponse(backend, body, numResults), numResults);
-			return { text: renderSources(sources, ""), sources };
+			const filtered = hints.hasDomainFilter ? sources.filter((source) => sourceMatchesHints(source.url, hints)) : sources;
+			if (hints.hasDomainFilter && filtered.length === 0) throw new BackendError(`${backend} 没有符合站点限制的结果`, "empty_result");
+			return { text: renderSources(filtered, ""), sources: filtered };
 		}
 		const blocks = parseMcpBlocks(body);
 		if (blocks === undefined || blocks.length === 0) throw new BackendError(`${backend} 未返回可用结果`, "protocol_error");
@@ -865,10 +869,13 @@ export function createSearchEngine(options: EngineOptions = {}, deps: SearchDepe
 			.slice(0, numResults);
 		if (sources.length === 0) throw new BackendError(`${backend} 没有可用搜索结果`, "empty_result");
 		const diversified = diversifySources(sources, numResults);
+		const filtered = hints.hasDomainFilter ? diversified.filter((source) => sourceMatchesHints(source.url, hints)) : diversified;
+		if (hints.hasDomainFilter && filtered.length === 0) throw new BackendError(`${backend} 没有符合站点限制的结果`, "empty_result");
 		// Exa 免费 MCP 返回面向模型的结构化正文；Parallel / TinyFish 返回原始 JSON，
 		// 统一转成可读 Markdown 来源列表，避免把原始 JSON 暴露给宿主或落盘文件。
-		const normalizedText = backend === "exa" ? text : renderSources(diversified, text);
-		return { text: normalizedText, sources: diversified };
+		// 带站点过滤时 Exa 的正文也必须重新渲染，否则会泄漏被过滤掉的来源。
+		const normalizedText = backend === "exa" && !hints.hasDomainFilter ? text : renderSources(filtered, text);
+		return { text: normalizedText, sources: filtered };
 	}
 
 	/** 落盘与搜索共用同一截止时间、取消信号与活动集合；命中缓存且超长时同样写出新文件。 */
