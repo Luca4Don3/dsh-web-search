@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.17-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.18-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -50,7 +50,18 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 `cordis.patch.yml` 会同时启用 `free-first`（搜索）与 `local-first`（抓取）。抓取提供方使用独立 id，因为官方插件已占用 `http`；若你已有自定义 `fetchProvider`，请保留你的选择。
 
-安装、更新或重新启用之后必须**完全退出 DSH 再启动**：宿主只在启动时组合 profile，运行中的进程不会重新加载插件条目。报错与处理见「排障」。
+安装、更新或重新启用之后通常需要重启 DSH；如果 profile 启用了 HMR，下文「GitHub 热更新」会把更新交给 DSH 插件管理器热重载，宿主侧无需重启，客户端界面变化可能仍需刷新页面。报错与处理见「排障」。
+
+### GitHub 热更新
+
+DSH 0.3.0-rc.4 的 profile 启用 HMR 时，插件页会多出「GitHub 更新」页签：
+
+- 只读检查公开仓库 `Luca4Don3/dsh-web-search` 的 `main` 最新 commit 与该 commit 的 `package.json`；
+- 显示当前版本、最新版本和 commit；
+- 「立即更新」交给 DSH 插件管理器，确认后热替换插件，失败由管理器回滚；
+- 检查不读取任何凭据；首次安装包含此页签的版本仍需手动安装一次。
+
+更新检查需要访问 `api.github.com`；未认证 API 有速率限制，插件会缓存检查结果。
 
 顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举十一个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1` 与 0.3.0 RC 线 `0.3.0-rc.1`／`0.3.0-rc.2`／`0.3.0-rc.3`／`0.3.0-rc.4`（npm `latest` 与 `next` 均为 `0.3.0-rc.4`）。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，以及 `0.3.0-rc.1` 起使用的稳定版 `4.2.0`（`0.3.0-rc.3` 起为 `4.2.1`）。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id；`description` 覆盖 DSH 界面支持的 8 种语言。开发锁文件固定 RC5 测试基线。
 

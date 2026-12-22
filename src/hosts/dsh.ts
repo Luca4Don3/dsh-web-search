@@ -35,6 +35,7 @@ import {
 } from "../fetch/config.js";
 import { DEFAULT_MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES } from "../shared/response-body.js";
 import { createRateLimiter, type RateLimiter, type RateLimitDecision } from "../shared/rate-limit.js";
+import { createGithubUpdateChecker } from "./github-update.js";
 
 export const name = "web-search";
 export const inject = ["web"];
@@ -260,6 +261,16 @@ function takeRateLimit(limiter: RateLimiter | undefined, callerKey: (() => strin
 
 function rateLimitMessage(kind: "搜索" | "抓取", retryAfterMs: number): string {
 	return `${kind}请求过于频繁，请 ${Math.max(1, Math.ceil(retryAfterMs / 1000))} 秒后重试`;
+}
+
+/** 读取本插件安装包的版本；读不到时返回 unknown，路由仍可返回最新版本。 */
+function currentPluginVersion(): string {
+	try {
+		const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version?: unknown };
+		return typeof manifest.version === "string" ? manifest.version : "unknown";
+	} catch {
+		return "unknown";
+	}
 }
 
 /** 遵循官方 DSH_HOME 的路径规则，但不读取任何宿主配置或凭据文件。 */
@@ -539,6 +550,8 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 				throw new WebError("当前宿主缺少网页搜索或抓取注册接口", "WEB_SEARCH_UNSUPPORTED_HOST");
 			}
 			const stateDirectory = config.stateDirectory ?? defaultStateDirectory(dependencies.env);
+			const updateChecker = createGithubUpdateChecker();
+			const pluginVersion = currentPluginVersion();
 			if (typeof stateDirectory !== "string" || stateDirectory.length === 0 || !isAbsolute(stateDirectory)) {
 				throw new WebError("冷却状态目录必须为绝对路径", "WEB_SEARCH_INVALID_CONFIG");
 			}
@@ -663,6 +676,22 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 				webCtx.effect(
 					() => register({ kind: "exact", path: "/web-search/exa-budget", resource: () => json(engineLike.exaBudgetInfo?.() ?? null) }),
 					"web-search: budget route",
+				);
+				// 只读检查 GitHub main 的最新 commit/版本；真正的更新由官方插件管理器执行。
+				webCtx.effect(
+					() => register({
+						kind: "exact",
+						path: "/web-search/github-update",
+						resource: async () => {
+							try {
+								return json({ ...(await updateChecker.check()), installed: pluginVersion });
+							} catch (error) {
+								const message = error instanceof Error ? error.message.slice(0, 300) : "GitHub 检查失败";
+								return json({ error: message }, 502);
+							}
+						},
+					}),
+					"web-search: github update route",
 				);
 				// 清除冷却必须允许 POST：resource 只接 GET/HEAD，这里用 handler。
 				webCtx.effect(
