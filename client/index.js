@@ -69,6 +69,13 @@ window.__ModuleLoader__.load({
 			updateUnknown: "未知",
 			updateHint: "更新需要 DSH 插件管理器确认；客户端界面变化可能需要刷新页面。",
 			updateHandedOff: "已交给插件管理器，请在弹窗中确认。",
+			confirmUpdate: "确认更新",
+			cancel: "取消",
+			updating: "更新中…",
+			updateConfirm: (version) => `确认更新到 ${version}？更新会短暂停止并重新加载插件。`,
+			updateApplied: "已热更新，插件正在重新加载。",
+			updateRestartRequired: "更新已安装，但需要重启 DSH 才能生效。",
+			updateInstalled: "更新已安装。",
 		};
 		const en = {
 			title: "Exa search",
@@ -119,6 +126,13 @@ window.__ModuleLoader__.load({
 			updateUnknown: "Unknown",
 			updateHint: "The update needs confirmation in DSH's plugin manager; client UI changes may require a page refresh.",
 			updateHandedOff: "Handed to the plugin manager; confirm in the dialog.",
+			confirmUpdate: "Confirm update",
+			cancel: "Cancel",
+			updating: "Updating…",
+			updateConfirm: (version) => `Update to ${version}? The plugin will briefly stop and reload.`,
+			updateApplied: "Updated; the plugin is reloading.",
+			updateRestartRequired: "The update is installed but needs a DSH restart.",
+			updateInstalled: "Update installed.",
 		};
 
 		/**
@@ -420,15 +434,24 @@ window.__ModuleLoader__.load({
 			return left.pre > right.pre ? 1 : -1;
 		}
 
-		/** Plugins 页的 GitHub 更新页签：只检查，真正更新交给官方 update 对话框。 */
-		function GithubUpdateTab(props) {
+		/** dsh-web-search 详情页的 GitHub 更新区域；只在该 bundle 的页面渲染。 */
+		function GithubUpdateSection(props) {
 			const t = props.t;
 			ensureStyles();
-			const [state, setState] = React.useState({ phase: "loading", installed: undefined, latest: undefined, error: null, note: null });
+			const target = props.subject?.kind === "bundle" && props.subject.pkg?.name === "dsh-web-search";
+			const [state, setState] = React.useState({
+				phase: "loading",
+				installed: undefined,
+				latest: undefined,
+				error: null,
+				note: null,
+				confirming: false,
+			});
 			const patch = (next) => setState((current) => ({ ...current, ...next }));
 
 			const check = React.useCallback(async (isCancelled = () => false) => {
-				patch({ phase: "checking", error: null, note: null });
+				if (!target) return;
+				patch({ phase: "checking", error: null, note: null, confirming: false });
 				let latest;
 				try {
 					if (typeof fetch !== "function") throw new Error("fetch unavailable");
@@ -445,26 +468,39 @@ window.__ModuleLoader__.load({
 				}
 				if (isCancelled()) return;
 				patch({ phase: "ready", installed: typeof latest.installed === "string" ? latest.installed : undefined, latest, error: null });
-			}, [props, t]);
+			}, [props, t, target]);
 
 			React.useEffect(() => {
+				if (!target) return undefined;
 				let cancelled = false;
 				void check(() => cancelled);
 				return () => { cancelled = true; };
-			}, []);
+			}, [target]);
 
+			if (!target) return null;
 			const installed = state.installed;
 			const latest = state.latest;
 			const available = installed !== undefined && latest !== undefined && compareVersions(latest.version, installed) > 0;
-			const busy = state.phase === "loading" || state.phase === "checking";
-			const update = () => {
-				if (!available || typeof props.update !== "function") return;
+			const busy = state.phase === "loading" || state.phase === "checking" || state.phase === "updating";
+			const update = async () => {
+				if (!available || state.confirming !== true || typeof props.applyUpdate !== "function") return;
+				patch({ phase: "updating", error: null, note: null });
 				try {
-					props.update({ packageName: "dsh-web-search", version: latest.version, spec: latest.spec });
-					patch({ note: t("updateHandedOff"), error: null });
+					const answer = await props.applyUpdate(latest.version, latest.spec);
+					if (!answer || answer.ok !== true) throw new Error(answer?.error?.message ?? "update failed");
+					const application = answer.value?.application;
+					patch({
+						phase: "ready",
+						confirming: false,
+						note: application === "applied"
+							? t("updateApplied")
+							: application === "restart-required"
+								? t("updateRestartRequired")
+								: t("updateInstalled"),
+					});
 				} catch (error) {
 					props.log?.("pluginManager.update failed", error);
-					patch({ error: t("updateFailed") });
+					patch({ phase: "ready", confirming: false, error: t("updateFailed") });
 				}
 			};
 
@@ -483,10 +519,14 @@ window.__ModuleLoader__.load({
 						h("a", { className: "ws-mono ws-update-link", href: latest.commitUrl, target: "_blank", rel: "noreferrer noopener" }, latest.commit.slice(0, 7)))),
 				h("div", { className: "ws-actions" },
 					h(primitives.Button, { variant: "outline", disabled: busy, onClick: () => void check() }, busy ? t("checkingUpdate") : t("checkUpdate")),
-					available ? h(primitives.Button, { disabled: busy, onClick: update }, t("updateNow")) : null,
+					available && state.confirming !== true ? h(primitives.Button, { disabled: busy, onClick: () => patch({ confirming: true, note: null, error: null }) }, t("updateNow")) : null,
+					state.confirming === true ? h(primitives.Button, { disabled: busy, onClick: () => void update() }, busy ? t("updating") : t("confirmUpdate")) : null,
+					state.confirming === true ? h(primitives.Button, { variant: "outline", disabled: busy, onClick: () => patch({ confirming: false }) }, t("cancel")) : null,
 					state.error !== null ? h("span", { className: "ws-status", "data-tone": "error", role: "alert" }, state.error) : null,
 					state.note !== null ? h("span", { className: "ws-status", "data-tone": "ok", role: "status" }, state.note) : null),
-				h("p", { className: "ws-hint" }, available ? t("updateAvailable") : (state.phase === "ready" && state.error === null ? t("upToDate") : t("updateHint"))),
+				state.confirming === true
+					? h("p", { className: "ws-hint" }, t("updateConfirm")(latest.version))
+					: h("p", { className: "ws-hint" }, available ? t("updateAvailable") : (state.phase === "ready" && state.error === null ? t("upToDate") : t("updateHint"))),
 			);
 		}
 
@@ -544,19 +584,27 @@ window.__ModuleLoader__.load({
 				}),
 			}, ExaPanel));
 			const t = ctx.locale.bind(NS);
-			ctx.slots.inject("plugins.tab", () => ctx.slots.register({
-				name: "plugins.tab",
+			const applyUpdate = async (version, spec) => {
+				const manager = ctx.remote.pluginManager;
+				if (manager === undefined || typeof manager.updateBundle !== "function") throw new Error("pluginManager unavailable");
+				return await manager.updateBundle("dsh-web-search", version, { spec });
+			};
+			ctx.slots.inject("plugins.detail.section", () => ctx.slots.register({
+				name: "plugins.detail.section",
 				id: "web-search-github-update",
 				order: 20,
 				locale: NS,
-				label: () => t("updateTab"),
-			}, GithubUpdateTab));
+				inject: () => ({
+					applyUpdate,
+					log: (label, error) => console.error("[dsh-web-search]", label, error),
+				}),
+			}, GithubUpdateSection));
 		}
 
 		exports.apply = apply;
 		// Cordis 按服务名声明依赖：remote.<命名空间> 必须逐个写出，
 		// 只声明 remote 只得到外层服务，取子服务会被拒绝。
-		exports.inject = ["remote", "remote.credentials", "slots", "locale", "configForms"];
+		exports.inject = ["remote", "remote.credentials", "remote.pluginManager", "slots", "locale", "configForms"];
 		exports.NS = NS;
 		return module.exports;
 	},
