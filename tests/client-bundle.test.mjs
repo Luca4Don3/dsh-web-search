@@ -66,7 +66,7 @@ test("manifest 声明 web 客户端并导出 ./client", async () => {
 
 test("必需服务逐个声明：remote.credentials 不能靠 remote 顺带", async () => {
 	const bundle = loadBundle(await readFile(new URL("client/index.js", root), "utf8"));
-	assert.deepEqual(bundle.inject, ["remote", "remote.credentials", "slots", "locale", "configForms"]);
+	assert.deepEqual(bundle.inject, ["remote", "remote.credentials", "remote.pluginManager", "slots", "locale", "configForms"]);
 
 	// 反证：只声明 remote 时，真实 Cordis 会拒绝取子服务。
 	const ctx = new Context();
@@ -102,6 +102,12 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 			register: (definition, component) => { registered = definition; registeredComponent = component; return { dispose() {} }; },
 		},
 		remote: {},
+		"remote.pluginManager": {
+			updateBundle: async (name, version, options) => {
+				calls.update = [name, version, options];
+				return { ok: true, value: { application: "applied" } };
+			},
+		},
 		"remote.credentials": {
 			// 远端契约：入参是 ref 数组，返回按 ref 建键的映射。
 			describe: async (refs) => {
@@ -123,7 +129,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale.length, 1);
 		assert.equal(calls.locale[0][0], "dsh-web-search.settings");
 		// 面板文案必须齐全，避免渲染出 undefined。
-		for (const key of ["title", "description", "keyLabel", "keyHint", "configured", "unset", "readonly", "billingTitle", "billingHint", "budgetTitle", "budgetTodayTitle", "budgetEmpty", "save", "clear", "clearCooldown", "saving", "saved", "cleared", "empty", "saveFailed", "clearFailed", "billingFailed", "loadFailed", "cooldownFailed", "footnote", "updateTab", "updateTitle", "updateDesc", "checkUpdate", "updateNow", "updateUnavailable", "updateHint"]) {
+		for (const key of ["title", "description", "keyLabel", "keyHint", "configured", "unset", "readonly", "billingTitle", "billingHint", "budgetTitle", "budgetTodayTitle", "budgetEmpty", "save", "clear", "clearCooldown", "saving", "saved", "cleared", "empty", "saveFailed", "clearFailed", "billingFailed", "loadFailed", "cooldownFailed", "footnote", "updateTitle", "updateDesc", "checkUpdate", "updateNow", "updateUnavailable", "updateHint", "confirmUpdate", "cancel", "updating", "updateApplied", "updateRestartRequired", "updateInstalled"]) {
 			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
 			assert.equal(typeof calls.locale[0][1].en[key], "string", key);
 		}
@@ -131,6 +137,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale[0][1].zh.budgetRemaining("$9.88"), "剩余 $9.88");
 		assert.equal(calls.locale[0][1].en.budgetRemaining("$9.88"), "$9.88 left");
 		assert.equal(calls.locale[0][1].zh.budgetTodayUsage("$0.02", "$1.00"), "今日已用 $0.02 / $1.00");
+		assert.equal(calls.locale[0][1].zh.updateConfirm("0.11.19"), "确认更新到 0.11.19？更新会短暂停止并重新加载插件。");
 		assert.equal(calls.slots.length, 2);
 		assert.equal(calls.slots[0][0], "plugins.bundle.config");
 		calls.slots[0][1]();
@@ -162,12 +169,31 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		for (const expected of ["ws-section", "ws-title", "ws-desc", "ws-panel", "ws-field", "ws-row", "ws-actions", "ws-footnote"]) {
 			assert.ok(classes.has(expected), `缺少官方结构类：${expected}`);
 		}
-		assert.equal(calls.slots[1][0], "plugins.tab");
+		assert.equal(calls.slots[1][0], "plugins.detail.section");
 		calls.slots[1][1]();
-		assert.equal(registered.name, "plugins.tab");
+		assert.equal(registered.name, "plugins.detail.section");
 		assert.equal(registered.id, "web-search-github-update");
 		assert.equal(registered.locale, "dsh-web-search.settings");
-		assert.equal(typeof registered.label(), "string");
+		const section = registered.inject();
+		assert.equal(typeof section.applyUpdate, "function");
+		const answer = await section.applyUpdate("0.11.19", "github:Luca4Don3/dsh-web-search#c9988bb0d9bc138805935f195c425c9eb46be71d");
+		assert.equal(answer.ok, true);
+		assert.deepEqual(calls.update, ["dsh-web-search", "0.11.19", { spec: "github:Luca4Don3/dsh-web-search#c9988bb0d9bc138805935f195c425c9eb46be71d" }]);
+		// 更新区域只出现在 dsh-web-search 的 bundle 详情页，不是全局 Plugins 页。
+		const detail = renderPanel(registeredComponent, {
+			subject: { kind: "bundle", pkg: { name: "dsh-web-search" } },
+			applyUpdate: section.applyUpdate,
+			log: () => {},
+		});
+		const detailClasses = collectClasses(detail);
+		for (const expected of ["ws-section", "ws-title", "ws-desc", "ws-panel", "ws-actions"]) {
+			assert.ok(detailClasses.has(expected), `详情页更新区域缺少结构类：${expected}`);
+		}
+		assert.equal(renderPanel(registeredComponent, {
+			subject: { kind: "bundle", pkg: { name: "another-plugin" } },
+			applyUpdate: section.applyUpdate,
+			log: () => {},
+		}), null);
 	} finally {
 		delete globalThis.window;
 		await mounted.dispose();
