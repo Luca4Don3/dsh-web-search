@@ -208,6 +208,158 @@ test("面板刷新成功后清理滞留的 loadFailed 错误，且开关具备�
 	assert.match(source, /return \(\) => \{ cancelled = true; \};/u, "卸载时应取消未完成的刷新写回");
 });
 
+test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.application 解析与错误详情展示", async () => {
+	const source = await readFile(new URL("client/index.js", root), "utf8");
+	const slots = [];
+	let cursor = 0;
+	let effects = [];
+	const statefulReact = {
+		createElement: (...args) => ({ args }),
+		useState: (initial) => {
+			const index = cursor++;
+			if (!(index in slots)) slots[index] = initial;
+			const set = (next) => { slots[index] = typeof next === "function" ? next(slots[index]) : next; };
+			return [slots[index], set];
+		},
+		useEffect: (callback) => { effects.push(callback); },
+		useCallback: (fn) => fn,
+	};
+	const fakePrimitives = new Proxy({}, {
+		get: (_target, name) => String(name),
+	});
+	let bundle;
+	globalThis.window = { __ModuleLoader__: { load: (entry) => {
+		bundle = entry.factory((name) => {
+			if (name === "react") return statefulReact;
+			if (name === "@deepseek-ai/dsh-client-ui-primitives") return fakePrimitives;
+			throw new Error("unexpected module: " + name);
+		});
+	} } };
+	new Function(source)();
+
+	let detailComponent;
+	let detailInjected;
+	let updateResult = { ok: true, value: { result: { application: "failed", error: { diagnostic: "bundle locked" } } } };
+	const updateCalls = [];
+	const mounted = await mount(bundle, {
+		locale: { register: () => {}, bind: () => (key) => String(key) },
+		slots: {
+			inject: (_name, register) => { register(); },
+			register: (definition, component) => {
+				if (definition.name === "plugins.detail.section") {
+					detailComponent = component;
+					detailInjected = definition.inject();
+				}
+				return { dispose() {} };
+			},
+		},
+		remote: {},
+		"remote.credentials": { describe: async () => ({ ok: true, value: {} }) },
+		"remote.pluginManager": {
+			updateBundle: async (name, version, options) => {
+				updateCalls.push([name, version, options]);
+				return updateResult;
+			},
+		},
+		configForms: { get: () => ({ getSnapshot: () => ({ value: {} }), set: () => true }) },
+	});
+
+	const origFetch = globalThis.fetch;
+	const fetched = [];
+	let fetchMode = "error";
+	const sha = "a".repeat(40);
+	globalThis.fetch = async (url) => {
+		fetched.push(String(url));
+		if (fetchMode === "error") {
+			return { ok: false, status: 502, json: async () => ({ error: "GitHub API 限流，请稍后再试" }) };
+		}
+		return {
+			ok: true,
+			status: 200,
+			json: async () => ({
+				repository: "Luca4Don3/dsh-web-search",
+				version: "0.11.20",
+				installed: "0.11.19",
+				commit: sha,
+				spec: `github:Luca4Don3/dsh-web-search#${sha}`,
+				commitUrl: `https://github.com/Luca4Don3/dsh-web-search/commit/${sha}`,
+				commitMessage: "feat(dsh): redesign update UI",
+				publishedAt: "2026-12-22T06:00:00Z",
+				checkedAt: "2026-12-22T07:00:00Z",
+			}),
+		};
+	};
+
+	const findAll = (node, pred, out = []) => {
+		if (!node || typeof node !== "object") return out;
+		if (Array.isArray(node)) { for (const item of node) findAll(item, pred, out); return out; }
+		const [type, props, ...children] = node.args ?? [];
+		if (type !== undefined && pred({ type, props, children })) out.push({ type, props, children });
+		findAll(children, pred, out);
+		return out;
+	};
+	const textOf = (node) => {
+		if (typeof node === "string" || typeof node === "number") return String(node);
+		if (Array.isArray(node)) return node.map(textOf).join("");
+		if (!node || typeof node !== "object") return "";
+		const [, , ...children] = node.args ?? [];
+		return children.map(textOf).join("");
+	};
+
+	try {
+		const render = () => {
+			cursor = 0;
+			effects = [];
+			return detailComponent({
+				t: (key) => key,
+				subject: { kind: "bundle", pkg: { name: "dsh-web-search" } },
+				...detailInjected,
+			});
+		};
+
+		// 初始检查失败：透出服务端 502 错误信息。
+		render();
+		for (const fn of effects) fn();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.deepEqual(fetched, ["/web-search/github-update"]);
+		const errBanner = findAll(render(), (n) => n.props?.className === "ws-ghu-banner")[0];
+		assert.equal(errBanner.props["data-tone"], "error");
+		assert.match(textOf({ args: ["div", {}, ...errBanner.children] }), /GitHub API 限流/u);
+
+		// 手动检查带上 ?force=1，发现新版本并展示提交摘要与主操作按钮。
+		fetchMode = "ok";
+		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "checkUpdate")[0].props.onClick();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.equal(fetched[1], "/web-search/github-update?force=1");
+		const availTree = render();
+		const updateBtn = findAll(availTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow")[0];
+		assert.equal(updateBtn.props.variant, "primary");
+
+		// 更新失败时展示宿主返回的具体 diagnostic。
+		updateBtn.props.onClick();
+		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "confirmUpdate")[0].props.onClick();
+		await new Promise((r) => setTimeout(r, 0));
+		const failBanner = findAll(render(), (n) => n.props?.className === "ws-ghu-banner")[0];
+		assert.equal(failBanner.props["data-tone"], "error");
+		assert.match(textOf({ args: ["div", {}, ...failBanner.children] }), /bundle locked/u);
+
+		// 重试热更新成功（result.application = applied）：更新 installed 并隐藏立即更新按钮。
+		updateResult = { ok: true, value: { result: { application: "applied" } } };
+		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow")[0].props.onClick();
+		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "confirmUpdate")[0].props.onClick();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.equal(updateCalls.length, 2);
+		const doneTree = render();
+		assert.equal(findAll(doneTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow").length, 0);
+		const okBanner = findAll(doneTree, (n) => n.props?.className === "ws-ghu-banner")[0];
+		assert.equal(okBanner.props["data-tone"], "ok");
+	} finally {
+		globalThis.fetch = origFetch;
+		delete globalThis.window;
+		await mounted.dispose();
+	}
+});
+
 /** 把面板组件渲染成类名树；只模拟 React 的四个 hook。 */
 function renderPanel(component, injected) {
 	const tree = component({ t: (key) => (typeof key === "string" ? key : "…"), ...injected });

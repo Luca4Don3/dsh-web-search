@@ -15,7 +15,7 @@ function response(body, status = 200) {
 function fetcher(calls, overrides = {}) {
   return async (url) => {
     calls.push(String(url));
-    if (String(url).includes("/commits/main")) return response({ sha, html_url: "https://github.com/Luca4Don3/dsh-web-search/commit/" + sha, commit: { committer: { date: "2026-12-21T16:27:00Z" } } });
+    if (String(url).includes("/commits/main")) return response({ sha, html_url: "https://github.com/Luca4Don3/dsh-web-search/commit/" + sha, commit: { message: "feat(dsh): sync update card\n\ndetails", committer: { date: "2026-12-21T16:27:00Z" } } });
     if (String(url).includes("/contents/package.json")) return response({ encoding: "base64", content: Buffer.from(overrides.manifest ?? manifest).toString("base64") });
     return response({ message: "unexpected" }, 500);
   };
@@ -29,6 +29,7 @@ test("读取最新 commit 与 package.json，并缓存结果", async () => {
   assert.equal(first.version, "0.11.18");
   assert.equal(first.commit, sha);
   assert.equal(first.spec, "github:Luca4Don3/dsh-web-search#" + sha);
+  assert.equal(first.commitMessage, "feat(dsh): sync update card");
   assert.equal(calls.length, 2);
   clock = 10_000;
   const second = await checker.check();

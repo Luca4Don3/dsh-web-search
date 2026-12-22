@@ -19,6 +19,7 @@ export interface GithubUpdateInfo {
     readonly spec: string;
     readonly commitUrl: string;
     readonly publishedAt?: string;
+    readonly commitMessage?: string;
     readonly checkedAt: string;
 }
 export interface GithubUpdateOptions {

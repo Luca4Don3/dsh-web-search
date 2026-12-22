@@ -263,13 +263,40 @@ function rateLimitMessage(kind: "搜索" | "抓取", retryAfterMs: number): stri
 	return `${kind}请求过于频繁，请 ${Math.max(1, Math.ceil(retryAfterMs / 1000))} 秒后重试`;
 }
 
-/** 读取本插件安装包的版本；读不到时返回 unknown，路由仍可返回最新版本。 */
-function currentPluginVersion(): string {
+/** 读取本插件安装包的版本；读不到时返回 undefined，避免与远端版本误比较。 */
+function currentPluginVersion(): string | undefined {
 	try {
 		const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version?: unknown };
-		return typeof manifest.version === "string" ? manifest.version : "unknown";
+		return typeof manifest.version === "string" ? manifest.version : undefined;
 	} catch {
-		return "unknown";
+		return undefined;
+	}
+}
+
+/** 校验跨域请求来源，只允许同源或无跨站头部的本地请求访问版本检查路由。 */
+function isTrustedSameOrigin(headers: Readonly<Record<string, string | string[] | undefined>> | undefined): boolean {
+	if (headers === undefined) return true;
+	const origin = typeof headers.origin === "string" ? headers.origin : undefined;
+	const host = typeof headers.host === "string" ? headers.host : undefined;
+	if (origin !== undefined) {
+		try {
+			if (new URL(origin).host !== host) return false;
+		} catch {
+			return false;
+		}
+	}
+	const site = typeof headers["sec-fetch-site"] === "string" ? headers["sec-fetch-site"] : undefined;
+	if (site !== undefined && site !== "same-origin" && site !== "none") return false;
+	return true;
+}
+
+/** 解析 `?force=1` 查询参数，手动点击「检查更新」时绕过 5 分钟缓存。 */
+function forceRefreshRequested(url: unknown): boolean {
+	if (typeof url !== "string") return false;
+	try {
+		return new URL(url, "http://localhost").searchParams.get("force") === "1";
+	} catch {
+		return false;
 	}
 }
 
@@ -661,10 +688,16 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			const inject = (ctx as { inject?: (deps: string[], fn: (inner: typeof ctx) => void) => unknown }).inject;
 			if (typeof inject !== "function") return;
 			ctx.inject(["webServer"], (webCtx) => {
-				type ResponseLike = { statusCode?: number; setHeader?: (name: string, value: string) => void; end?: (body: string) => void };
+				type RequestLike = { method?: string; url?: string; headers?: Record<string, string | string[] | undefined> };
+				type ResponseLike = {
+					statusCode?: number;
+					writeHead?: (status: number, headers: Record<string, string | number>) => void;
+					setHeader?: (name: string, value: string) => void;
+					end?: (body: string) => void;
+				};
 				type RouteLike =
 					| { kind: "exact"; path: string; resource: () => Response | Promise<Response> }
-					| { kind: "exact"; path: string; handler: (request: { method?: string }, response: ResponseLike) => void };
+					| { kind: "exact"; path: string; handler: (request: RequestLike, response: ResponseLike) => void | Promise<void> };
 				const server = webCtx.get("webServer") as { register: (route: RouteLike) => () => void } | undefined;
 				if (server === undefined || typeof server.register !== "function") return;
 				const register = server.register.bind(server);
@@ -672,22 +705,57 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					status,
 					headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 				});
+				const writeJson = (response: ResponseLike, status: number, value: unknown): void => {
+					const body = JSON.stringify(value);
+					if (typeof response.writeHead === "function") {
+						response.writeHead(status, {
+							"content-type": "application/json; charset=utf-8",
+							"cache-control": "no-store",
+							"content-length": Buffer.byteLength(body),
+						});
+					} else {
+						response.statusCode = status;
+						response.setHeader?.("content-type", "application/json; charset=utf-8");
+						response.setHeader?.("cache-control", "no-store");
+					}
+					response.end?.(body);
+				};
 				const engineLike = engine as Partial<DetailedSearchEngine>;
 				webCtx.effect(
 					() => register({ kind: "exact", path: "/web-search/exa-budget", resource: () => json(engineLike.exaBudgetInfo?.() ?? null) }),
 					"web-search: budget route",
 				);
-				// 只读检查 GitHub main 的最新 commit/版本；真正的更新由官方插件管理器执行。
+				// 只读检查 GitHub main 的最新 commit/版本；支持 ?force=1 绕过缓存，带同源与连接鉴权校验。
 				webCtx.effect(
 					() => register({
 						kind: "exact",
 						path: "/web-search/github-update",
-						resource: async () => {
+						handler: async (request, response) => {
 							try {
-								return json({ ...(await updateChecker.check()), installed: pluginVersion });
+								if (request.method !== "GET" && request.method !== "HEAD") {
+									writeJson(response, 405, { ok: false, error: "method not allowed" });
+									return;
+								}
+								const connection = (webCtx as { get?: (name: string) => unknown }).get?.("connection") as {
+									requestRejection?: (req: RequestLike) => number | undefined;
+								} | undefined;
+								const rejection = connection?.requestRejection?.(request);
+								if (rejection !== undefined) {
+									writeJson(response, rejection, { ok: false, error: rejection === 401 ? "unauthorized" : "forbidden" });
+									return;
+								}
+								if (!isTrustedSameOrigin(request.headers)) {
+									writeJson(response, 403, { ok: false, error: "forbidden" });
+									return;
+								}
+								const info = await updateChecker.check({ force: forceRefreshRequested(request.url) });
+								writeJson(response, 200, {
+									...info,
+									...(pluginVersion === undefined ? {} : { installed: pluginVersion }),
+								});
 							} catch (error) {
 								const message = error instanceof Error ? error.message.slice(0, 300) : "GitHub 检查失败";
-								return json({ error: message }, 502);
+								writeJson(response, 502, { error: message });
 							}
 						},
 					}),

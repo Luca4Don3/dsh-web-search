@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.19-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.20-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -56,9 +56,9 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 DSH 0.3.0-rc.4 的 profile 启用 HMR 时，打开 dsh-web-search 的插件详情页，会在来源下方看到「GitHub 版本」区域：
 
-- 只读检查公开仓库 `Luca4Don3/dsh-web-search` 的 `main` 最新 commit 与该 commit 的 `package.json`；
-- 显示当前版本、最新版本和 commit；
-- 「立即更新」先显示确认，再调用 DSH 插件管理器的 `updateBundle`；热重载成功会直接重载，返回 `restart-required` 时需重启 DSH，失败由管理器回滚；
+- 只读检查公开仓库 `Luca4Don3/dsh-web-search` 的 `main` 最新 commit 与该 commit 的 `package.json`（带同源校验与 5 分钟缓存，手动点击「检查更新」时通过 `?force=1` 绕过缓存）；
+- 展示状态徽标、当前版本与 `main` 最新版本对比、commit 链接、提交时间与最新提交摘要；
+- 「立即更新」先在卡片内展开确认区，再调用 DSH 插件管理器的 `updateBundle`；按 `result.application` 区分热重载成功、`restart-required` 警告与失败诊断，失败时展示宿主返回的具体原因并由管理器回滚；
 - 检查不读取任何凭据；首次安装包含此页签的版本仍需手动安装一次。
 
 更新检查需要访问 `api.github.com`；未认证 API 有速率限制，插件会缓存检查结果。

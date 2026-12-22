@@ -25,6 +25,7 @@ export interface GithubUpdateInfo {
 	readonly spec: string;
 	readonly commitUrl: string;
 	readonly publishedAt?: string;
+	readonly commitMessage?: string;
 	readonly checkedAt: string;
 }
 
@@ -51,6 +52,15 @@ const HEADERS = {
 	"x-github-api-version": "2022-11-28",
 	"user-agent": "dsh-web-search-update-check",
 };
+
+/** 提取提交首行作为简短更新摘要，避免多行正文撑开页面。 */
+function commitSummary(raw: unknown): string | undefined {
+	if (typeof raw !== "string") return undefined;
+	const firstLine = raw.split(/\r?\n/u).map((line) => line.trim()).find((line) => line.length > 0);
+	if (firstLine === undefined) return undefined;
+	const normalized = firstLine.replace(/\s+/gu, " ");
+	return normalized.length > 120 ? `${normalized.slice(0, 119)}…` : normalized;
+}
 
 /** 创建带短 TTL 缓存的 GitHub 更新检查器。 */
 export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): GithubUpdateChecker {
@@ -85,7 +95,7 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 		const commit = await requestJson(`${GITHUB_API}/${repository}/commits/main`) as {
 			sha?: unknown;
 			html_url?: unknown;
-			commit?: { committer?: { date?: unknown } };
+			commit?: { message?: unknown; committer?: { date?: unknown } };
 		};
 		const sha = typeof commit.sha === "string" && COMMIT_RE.test(commit.sha) ? commit.sha.toLowerCase() : undefined;
 		if (sha === undefined) throw new GithubUpdateError("GitHub commit 响应格式无效", "invalid_response");
@@ -109,6 +119,7 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 		if (version === undefined) throw new GithubUpdateError("GitHub package.json 版本无效", "invalid_manifest");
 		const commitUrl = typeof commit.html_url === "string" ? commit.html_url : `https://github.com/${repository}/commit/${sha}`;
 		const publishedAt = typeof commit.commit?.committer?.date === "string" ? commit.commit.committer.date : undefined;
+		const commitMessage = commitSummary(commit.commit?.message);
 		return {
 			repository,
 			packageName,
@@ -117,6 +128,7 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 			spec: `github:${repository}#${sha}`,
 			commitUrl,
 			...(publishedAt === undefined ? {} : { publishedAt }),
+			...(commitMessage === undefined ? {} : { commitMessage }),
 			checkedAt: new Date(now()).toISOString(),
 		};
 	}
