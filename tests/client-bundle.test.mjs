@@ -93,7 +93,10 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 	let registered;
 	let registeredComponent;
 	const services = {
-		locale: { register: (ns, dict) => { calls.locale.push([ns, dict]); } },
+		locale: {
+			register: (ns, dict) => { calls.locale.push([ns, dict]); },
+			bind: () => (key) => String(key),
+		},
 		slots: {
 			inject: (name, register) => { calls.slots.push([name, register]); },
 			register: (definition, component) => { registered = definition; registeredComponent = component; return { dispose() {} }; },
@@ -120,7 +123,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale.length, 1);
 		assert.equal(calls.locale[0][0], "dsh-web-search.settings");
 		// 面板文案必须齐全，避免渲染出 undefined。
-		for (const key of ["title", "description", "keyLabel", "keyHint", "configured", "unset", "readonly", "billingTitle", "billingHint", "budgetTitle", "budgetTodayTitle", "budgetEmpty", "save", "clear", "clearCooldown", "saving", "saved", "cleared", "empty", "saveFailed", "clearFailed", "billingFailed", "loadFailed", "cooldownFailed", "footnote"]) {
+		for (const key of ["title", "description", "keyLabel", "keyHint", "configured", "unset", "readonly", "billingTitle", "billingHint", "budgetTitle", "budgetTodayTitle", "budgetEmpty", "save", "clear", "clearCooldown", "saving", "saved", "cleared", "empty", "saveFailed", "clearFailed", "billingFailed", "loadFailed", "cooldownFailed", "footnote", "updateTab", "updateTitle", "updateDesc", "checkUpdate", "updateNow", "updateUnavailable", "updateHint"]) {
 			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
 			assert.equal(typeof calls.locale[0][1].en[key], "string", key);
 		}
@@ -128,7 +131,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale[0][1].zh.budgetRemaining("$9.88"), "剩余 $9.88");
 		assert.equal(calls.locale[0][1].en.budgetRemaining("$9.88"), "$9.88 left");
 		assert.equal(calls.locale[0][1].zh.budgetTodayUsage("$0.02", "$1.00"), "今日已用 $0.02 / $1.00");
-		assert.equal(calls.slots.length, 1);
+		assert.equal(calls.slots.length, 2);
 		assert.equal(calls.slots[0][0], "plugins.bundle.config");
 		calls.slots[0][1]();
 		assert.equal(registered.name, "plugins.bundle.config");
@@ -159,6 +162,12 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		for (const expected of ["ws-section", "ws-title", "ws-desc", "ws-panel", "ws-field", "ws-row", "ws-actions", "ws-footnote"]) {
 			assert.ok(classes.has(expected), `缺少官方结构类：${expected}`);
 		}
+		assert.equal(calls.slots[1][0], "plugins.tab");
+		calls.slots[1][1]();
+		assert.equal(registered.name, "plugins.tab");
+		assert.equal(registered.id, "web-search-github-update");
+		assert.equal(registered.locale, "dsh-web-search.settings");
+		assert.equal(typeof registered.label(), "string");
 	} finally {
 		delete globalThis.window;
 		await mounted.dispose();

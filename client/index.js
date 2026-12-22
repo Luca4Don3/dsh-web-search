@@ -53,6 +53,22 @@ window.__ModuleLoader__.load({
 			cooldownCleared: (count) => (count > 0 ? `已清除 ${count} 个通道的冷却` : "当前没有处于冷却的通道"),
 			cooldownFailed: "清除冷却失败，请重试",
 			footnote: "Exa Starter 每月赠送 $10，约 2,500 次 lite 搜索。",
+			updateTab: "GitHub 更新",
+			updateTitle: "GitHub 版本",
+			updateDesc: "从 GitHub main 检查最新版本与提交。更新由 DSH 插件管理器执行，会短暂停止并重新加载插件。",
+			currentVersion: "当前版本",
+			latestVersion: "最新版本",
+			latestCommit: "最新提交",
+			checkUpdate: "检查更新",
+			checkingUpdate: "检查中…",
+			updateNow: "立即更新",
+			upToDate: "已是最新版本",
+			updateAvailable: "有新版本可用",
+			updateUnavailable: "无法连接宿主检查更新",
+			updateFailed: "检查 GitHub 更新失败",
+			updateUnknown: "未知",
+			updateHint: "更新需要 DSH 插件管理器确认；客户端界面变化可能需要刷新页面。",
+			updateHandedOff: "已交给插件管理器，请在弹窗中确认。",
 		};
 		const en = {
 			title: "Exa search",
@@ -87,6 +103,22 @@ window.__ModuleLoader__.load({
 			cooldownCleared: (count) => (count > 0 ? `Cleared cooldowns for ${count} channel(s)` : "No channel is cooling down"),
 			cooldownFailed: "Could not clear cooldowns; try again",
 			footnote: "Exa Starter grants $10 per month, about 2,500 lite searches.",
+			updateTab: "GitHub update",
+			updateTitle: "GitHub version",
+			updateDesc: "Checks the latest version and commit on GitHub main. DSH's plugin manager performs the update, briefly stopping and reloading the plugin.",
+			currentVersion: "Current",
+			latestVersion: "Latest",
+			latestCommit: "Commit",
+			checkUpdate: "Check for updates",
+			checkingUpdate: "Checking…",
+			updateNow: "Update now",
+			upToDate: "Up to date",
+			updateAvailable: "Update available",
+			updateUnavailable: "Cannot reach the host update check",
+			updateFailed: "Could not check GitHub updates",
+			updateUnknown: "Unknown",
+			updateHint: "The update needs confirmation in DSH's plugin manager; client UI changes may require a page refresh.",
+			updateHandedOff: "Handed to the plugin manager; confirm in the dialog.",
 		};
 
 		/**
@@ -128,6 +160,8 @@ window.__ModuleLoader__.load({
 .ws-status[data-tone="ok"] { color: var(--dsw-alias-label-secondary); }
 .ws-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-error)); }
 .ws-status[data-tone="muted"] { color: var(--dsw-alias-label-tertiary); }
+.ws-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ws-update-link { color: var(--dsw-alias-label-secondary); text-decoration: underline; text-underline-offset: 2px; }
 .ws-warning { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-warn-label, var(--dsw-alias-label-secondary)); }
 .ws-footnote { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }
 `;
@@ -367,6 +401,95 @@ window.__ModuleLoader__.load({
 			);
 		}
 
+		/** 版本号比较：核心数字段优先，稳定版高于同号预发布版。 */
+		function compareVersions(a, b) {
+			const parse = (value) => {
+				const [core, pre] = String(value).split("-", 2);
+				return { core: core.split(".").map((part) => Number.parseInt(part, 10) || 0), pre };
+			};
+			const left = parse(a);
+			const right = parse(b);
+			for (let index = 0; index < 3; index++) {
+				const x = left.core[index] ?? 0;
+				const y = right.core[index] ?? 0;
+				if (x !== y) return x > y ? 1 : -1;
+			}
+			if (left.pre === right.pre) return 0;
+			if (left.pre === undefined) return 1;
+			if (right.pre === undefined) return -1;
+			return left.pre > right.pre ? 1 : -1;
+		}
+
+		/** Plugins 页的 GitHub 更新页签：只检查，真正更新交给官方 update 对话框。 */
+		function GithubUpdateTab(props) {
+			const t = props.t;
+			ensureStyles();
+			const [state, setState] = React.useState({ phase: "loading", installed: undefined, latest: undefined, error: null, note: null });
+			const patch = (next) => setState((current) => ({ ...current, ...next }));
+
+			const check = React.useCallback(async (isCancelled = () => false) => {
+				patch({ phase: "checking", error: null, note: null });
+				let latest;
+				try {
+					if (typeof fetch !== "function") throw new Error("fetch unavailable");
+					const response = await fetch("/web-search/github-update", { headers: { accept: "application/json" } });
+					if (!response.ok) throw new Error("HTTP " + response.status);
+					const value = await response.json();
+					if (!value || typeof value.version !== "string" || typeof value.spec !== "string" || typeof value.commit !== "string") throw new Error("invalid response");
+					latest = value;
+				} catch (error) {
+					if (isCancelled()) return;
+					props.log?.("github update check failed", error);
+					patch({ phase: "ready", installed: undefined, latest: undefined, error: t("updateUnavailable") });
+					return;
+				}
+				if (isCancelled()) return;
+				patch({ phase: "ready", installed: typeof latest.installed === "string" ? latest.installed : undefined, latest, error: null });
+			}, [props, t]);
+
+			React.useEffect(() => {
+				let cancelled = false;
+				void check(() => cancelled);
+				return () => { cancelled = true; };
+			}, []);
+
+			const installed = state.installed;
+			const latest = state.latest;
+			const available = installed !== undefined && latest !== undefined && compareVersions(latest.version, installed) > 0;
+			const busy = state.phase === "loading" || state.phase === "checking";
+			const update = () => {
+				if (!available || typeof props.update !== "function") return;
+				try {
+					props.update({ packageName: "dsh-web-search", version: latest.version, spec: latest.spec });
+					patch({ note: t("updateHandedOff"), error: null });
+				} catch (error) {
+					props.log?.("pluginManager.update failed", error);
+					patch({ error: t("updateFailed") });
+				}
+			};
+
+			return h("section", { className: "ws-section" },
+				h("h4", { className: "ws-title" }, t("updateTitle")),
+				h("p", { className: "ws-desc" }, t("updateDesc")),
+				h("div", { className: "ws-panel" },
+					h("div", { className: "ws-row" },
+						h("span", { className: "ws-label" }, t("currentVersion")),
+						h("span", { className: "ws-mono" }, installed ?? t("updateUnknown"))),
+					h("div", { className: "ws-row" },
+						h("span", { className: "ws-label" }, t("latestVersion")),
+						h("span", { className: "ws-mono" }, latest?.version ?? (busy ? t("checkingUpdate") : t("updateUnknown")))),
+					latest === undefined ? null : h("div", { className: "ws-row" },
+						h("span", { className: "ws-label" }, t("latestCommit")),
+						h("a", { className: "ws-mono ws-update-link", href: latest.commitUrl, target: "_blank", rel: "noreferrer noopener" }, latest.commit.slice(0, 7)))),
+				h("div", { className: "ws-actions" },
+					h(primitives.Button, { variant: "outline", disabled: busy, onClick: () => void check() }, busy ? t("checkingUpdate") : t("checkUpdate")),
+					available ? h(primitives.Button, { disabled: busy, onClick: update }, t("updateNow")) : null,
+					state.error !== null ? h("span", { className: "ws-status", "data-tone": "error", role: "alert" }, state.error) : null,
+					state.note !== null ? h("span", { className: "ws-status", "data-tone": "ok", role: "status" }, state.note) : null),
+				h("p", { className: "ws-hint" }, available ? t("updateAvailable") : (state.phase === "ready" && state.error === null ? t("upToDate") : t("updateHint"))),
+			);
+		}
+
 		function apply(ctx) {
 			ctx.effect(() => ctx.locale.register(NS, { zh, en }), "web-search: dictionaries");
 			const form = () => ctx.configForms.get(ENTRY);
@@ -420,6 +543,14 @@ window.__ModuleLoader__.load({
 					log: (label, error) => console.error("[dsh-web-search]", label, error),
 				}),
 			}, ExaPanel));
+			const t = ctx.locale.bind(NS);
+			ctx.slots.inject("plugins.tab", () => ctx.slots.register({
+				name: "plugins.tab",
+				id: "web-search-github-update",
+				order: 20,
+				locale: NS,
+				label: () => t("updateTab"),
+			}, GithubUpdateTab));
 		}
 
 		exports.apply = apply;
