@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.21-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.22-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -65,7 +65,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举十三个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1`、0.3.0 RC 线 `0.3.0-rc.1`／`0.3.0-rc.2`／`0.3.0-rc.3`／`0.3.0-rc.4`／`0.3.0-rc.5` 与 `0.4.0-alpha.1`（npm `latest` 为 `0.3.0-rc.4`、`next` 为 `0.3.0-rc.5`、`alpha` 为 `0.4.0-alpha.1`）。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4 || 4.2.2-alpha.3` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，`0.3.0-rc.1` 起使用的稳定版 `4.2.0`（`0.3.0-rc.3` 起为 `4.2.1`），以及 `0.4.0-alpha.1` 的 `4.2.2-alpha.3`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id；`description` 覆盖 DSH 界面支持的 8 种语言。开发锁文件固定 RC5 测试基线。
 
-声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5`；`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.4.0-alpha.1` 各跑过一次完整的宿主契约矩阵。
+声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5`；`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.4.0-alpha.1` 各跑过一次完整的宿主契约矩阵。契约列记录当时跑完的用例数：2026-12-24 起矩阵从 10 条扩到 12 条（新增真实 `webServer` 路由契约与客户端 `inject` 键名检查），并对每个宿主额外跑一遍提供方类型契约；`12/12` 指该代次在新矩阵下的结果。
 
 | 宿主版本 | 该版本带来的变化 | 对本插件的影响 | 契约 |
 |---|---|---|---|
@@ -80,8 +80,12 @@ dsh plugin --profile my-profile add "link:$PWD"
 | `0.3.0-rc.2` | `dsh-web`、`dsh-package-manifest`、`dsh-error` 一并升到 rc.2，客户端新增可选插槽 `plugins.item.control` | 提供方类型声明与 rc.1 **逐字相同**；`dsh-client-ui-primitives` 除版本号外无差异；新增插槽本插件不使用 | 10/10 |
 | `0.3.0-rc.3` | `cordis` 升到 4.2.1、`schemastery` 升到 3.20.1；`dsh-api-remotes` 的 remote 契约只在 `agent-preset-registry` 与 `user-questions` 有变化；聊天预设收紧工具与工作目录提示，CUA 默认开启 | 提供方类型声明与 rc.2 **逐字相同**；`dsh-client-ui-primitives`、`dsh-client-locale`、`dsh-client-ui-settings`、`dsh-client-ui-slots` 除版本号外无差异；本插件使用的 credentials remote 契约未变 | 10/10 |
 | `0.3.0-rc.4` | 各 `dsh-*` 包升到 rc.4，cordis 与 schemastery 版本不变；逐文件核对相关宿主与客户端包，除 package.json 外无差异（`dsh-client-modules` 只改内嵌构建 commit） | 提供方类型声明与 rc.3 **逐字相同**；本插件使用的 credentials、`slots`、locale、configForms 与 module loader 契约未变 | 10/10 |
-| `0.3.0-rc.5` | `dsh-web` 的 `WebError` 基类改从 `dsh-error` 导入（此前经 `dsh-llm`）；cordis 仍为 `4.2.1`、`schemastery` 仍为 `3.20.1`，各 `dsh-*` 包升到 rc.5 | 提供方类型声明与 rc.4 **逐字相同**；`dsh-client-ui-plugin-manager`、`dsh-api-remotes`、`dsh-client-ui-primitives`、`dsh-client-locale`、`dsh-client-ui-slots`、`dsh-package-manifest` 与 `dsh-host-webserver` 除 package.json 外无差异 | 10/10 |
-| `0.4.0-alpha.1` | `cordis` 升到 `4.2.2-alpha.3`、`schemastery` 升到 `3.20.2-alpha.3`；Cordis 关联服务键名改用 `:`（旧 `.` 由运行时归一化）；`ctx.on()`／`ctx.once()` 第三参数改为 `EventOptions` 对象；插件管理器新增 `plugins.bundle.settings` 插槽与「已安装」工作区；工作区 UI 与存储域改为按环境、按 id 记录 | 提供方类型声明与 rc.5 **逐字相同**；本插件使用的 `plugins.bundle.config`／`plugins.detail.section` 插槽与 `PluginsSubject`、credentials 与 pluginManager remote、`SettingsSecretField`／`Switch`／`Button`、configForms 与 `webServer.register` 契约均未变；插件不使用 `ctx.on`／`ctx.once` 与工作区接口；客户端 `inject` 仍用 `.` 写法，`4.2.2-alpha.3` 的归一化兼容让 `remote.credentials` 照旧生效（已实测），该兼容移除前需迁移到 `:` | 10/10 |
+| `0.3.0-rc.5` | `dsh-web` 的 `WebError` 基类改从 `dsh-error` 导入（此前经 `dsh-llm`）；cordis 仍为 `4.2.1`、`schemastery` 仍为 `3.20.1`，各 `dsh-*` 包升到 rc.5 | 提供方类型声明与 rc.4 **逐字相同**；`dsh-client-ui-plugin-manager`、`dsh-api-remotes`、`dsh-client-ui-primitives`、`dsh-client-locale`、`dsh-client-ui-slots`、`dsh-package-manifest` 与 `dsh-host-webserver` 除 package.json 外无差异 | 12/12 + 类型契约 |
+| `0.4.0-alpha.1` | `cordis` 升到 `4.2.2-alpha.3`、`schemastery` 升到 `3.20.2-alpha.3`；Cordis 关联服务键名改用 `:`（旧 `.` 由运行时归一化）；`ctx.on()`／`ctx.once()` 第三参数改为 `EventOptions` 对象；插件管理器新增 `plugins.bundle.settings` 插槽与「已安装」工作区；工作区 UI 与存储域改为按环境、按 id 记录 | 提供方类型声明与 rc.5 **逐字相同**；本插件使用的 `plugins.bundle.config`／`plugins.detail.section` 插槽与 `PluginsSubject`、credentials 与 pluginManager remote、`SettingsSecretField`／`Switch`／`Button`、configForms 与 `webServer.register` 契约均未变；插件不使用 `ctx.on`／`ctx.once` 与工作区接口；客户端 `inject` 仍用 `.` 写法，`4.2.2-alpha.3` 的归一化兼容让 `remote.credentials` 照旧生效（已实测），该兼容移除前需迁移到 `:` | 12/12 + 类型契约 |
+
+矩阵本身也被验证：`npm run test:hosts` 对每个宿主跑三组契约——提供方接口（10 条）、真实 `dsh-host-webserver` 上的路由注册与默认 `auth` 行为（预算可进程内读取、handler 路由在没有认证决策时返回 503 而不是 404、未注册路径 404、三条路径不可重复注册），以及客户端 `inject` 的关联服务键名（`. → :` 归一化是否还在）；再用该宿主的 `dsh-web` 类型做一次 `tsc` 契约检查。宿主树里没有官方 WebServer 时路由契约自动跳过（锁定的开发基线就是这种情况）。
+
+`.github/workflows/host-matrix.yml` 每周一 UTC 02:00（Asia/Shanghai 10:00）解析 `latest`／`next`／`alpha` 三个通道、安装隔离宿主重跑矩阵，并在最新发布版本不在 `engines.dsh` 里时明确失败——这就是「逐版本枚举」的维护代价的告警线，避免新版本静默被拒装。
 
 未声明的只有 `0.2.3-alpha.1`–`alpha.3`：它们的变化都在 `dsh-tool-web` 层（参数错误改为带 `INVALID_ARGS` 的 `ToolArgsError`、DeepSeek 后端改依赖 `dsh-deepseek-auth`），不触达提供方接口，且已被 `alpha.4` 取代。**不是因为会坏而排除，而是因为没有逐个验证**：宁可明确拒绝，也不挂一个没跑过的「支持」。仍在这三个 alpha 上的用户升级到 `alpha.4` 即可安装。
 
@@ -286,11 +290,13 @@ npm pack --dry-run
 
 Pi 用例通过 `jiti` 直接加载 `src/` 下的源码，因此需要本机装有 Pi（提供 `jiti` 与 `typebox`）。CI 会先安装 `@earendil-works/pi-coding-agent` 再运行。
 
-`npm run test:hosts` 默认使用锁定的开发基线 `0.2.2-rc.5`，包含官方 `searchReady()` 和 `fetchReady()` 契约。也可以传入其他官方隔离宿主的依赖目录。
+`npm run test:hosts` 默认使用锁定的开发基线 `0.2.2-rc.5`，包含官方 `searchReady()` 和 `fetchReady()` 契约、客户端 `inject` 键名检查与提供方类型契约；宿主树里装了 `dsh-host-webserver` 时还会跑真实路由契约。也可以传入其他官方隔离宿主的依赖目录。
 
 ```bash
 npm run test:hosts -- /absolute/path/to/rc5/node_modules /absolute/path/to/alpha2/node_modules
 ```
+
+`node scripts/host-matrix-latest.mjs` 是定时任务的本地入口：解析三个发布通道的最新版本、安装隔离宿主、跑矩阵，并检查 `engines.dsh` 是否覆盖最新发布。
 
 `npm run smoke` 是手动匿名网络检查，不进入持续集成，不使用密钥或计费通道。
 

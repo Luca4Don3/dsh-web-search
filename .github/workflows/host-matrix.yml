@@ -1,0 +1,28 @@
+name: Host matrix (latest DSH)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每周一 02:00 UTC（Asia/Shanghai 10:00）：检查 latest／next／alpha 三个通道，
+    # 新版本被拒装或提供方契约变化都会在这里先暴露，而不是等用户升级后才发现。
+    - cron: "0 2 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: 安装局部依赖且禁止依赖脚本
+        timeout-minutes: 5
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 最新发布通道的宿主矩阵与声明确认
+        timeout-minutes: 20
+        run: node scripts/host-matrix-latest.mjs
