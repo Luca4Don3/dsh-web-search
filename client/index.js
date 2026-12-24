@@ -640,11 +640,17 @@ window.__ModuleLoader__.load({
 			);
 		}
 
-		/** 版本号比较：核心数字段优先，稳定版高于同号预发布版。 */
+		/** 版本号比较（SemVer 2.0）：核心数字段优先，稳定版高于同号预发布版，预发布数字段按数值比较。 */
 		function compareVersions(a, b) {
 			const parse = (value) => {
-				const [core, pre] = String(value).split("-", 2);
-				return { core: core.split(".").map((part) => Number.parseInt(part, 10) || 0), pre };
+				const withoutBuild = String(value).split("+", 1)[0];
+				const dash = withoutBuild.indexOf("-");
+				const coreStr = dash === -1 ? withoutBuild : withoutBuild.slice(0, dash);
+				const preStr = dash === -1 ? undefined : withoutBuild.slice(dash + 1);
+				return {
+					core: coreStr.split(".").map((part) => Number.parseInt(part, 10) || 0),
+					pre: preStr === undefined || preStr === "" ? undefined : preStr.split("."),
+				};
 			};
 			const left = parse(a);
 			const right = parse(b);
@@ -653,10 +659,23 @@ window.__ModuleLoader__.load({
 				const y = right.core[index] ?? 0;
 				if (x !== y) return x > y ? 1 : -1;
 			}
-			if (left.pre === right.pre) return 0;
+			if (left.pre === undefined && right.pre === undefined) return 0;
 			if (left.pre === undefined) return 1;
 			if (right.pre === undefined) return -1;
-			return left.pre > right.pre ? 1 : -1;
+			const count = Math.max(left.pre.length, right.pre.length);
+			for (let index = 0; index < count; index++) {
+				const lp = left.pre[index];
+				const rp = right.pre[index];
+				if (lp === undefined) return -1;
+				if (rp === undefined) return 1;
+				if (lp === rp) continue;
+				const lNum = /^\d+$/.test(lp);
+				const rNum = /^\d+$/.test(rp);
+				if (lNum && rNum) return Number(lp) > Number(rp) ? 1 : -1;
+				if (lNum !== rNum) return lNum ? -1 : 1;
+				return lp > rp ? 1 : -1;
+			}
+			return 0;
 		}
 
 		function formatVersion(value) {
@@ -899,7 +918,10 @@ window.__ModuleLoader__.load({
 					h("div", { className: "ws-ghu-confirm-actions" },
 						h(primitives.Button, { variant: "primary", disabled: busy, onClick: () => void update() },
 							state.phase === "updating" ? t("updating") : t("confirmUpdate")),
-						h(primitives.Button, { variant: "outline", disabled: busy, onClick: () => patch({ confirming: false }) }, t("cancel"))))
+						h(primitives.Button, { variant: "outline", disabled: busy, onClick: () => patch({ confirming: false }) }, t("cancel")),
+						state.phase === "updating"
+							? h("span", { className: "ws-ghu-foot-meta", role: "status" }, t("updateBusyHint"))
+							: null))
 				: null;
 
 			const banner = state.error !== null
@@ -914,11 +936,9 @@ window.__ModuleLoader__.load({
 
 			const footMeta = flash !== null
 				? h("span", { className: "ws-ghu-foot-meta", "data-tone": "ok", role: "status" }, iconCheck(), flash)
-				: state.phase === "updating"
-					? h("span", { className: "ws-ghu-foot-meta", role: "status" }, t("updateBusyHint"))
-					: checkedTime !== null
-						? h("span", { className: "ws-ghu-foot-meta" }, formatText(t("updateCheckedAt"), checkedTime))
-						: null;
+				: checkedTime !== null
+					? h("span", { className: "ws-ghu-foot-meta" }, formatText(t("updateCheckedAt"), checkedTime))
+					: null;
 
 			const actions = state.confirming === true ? null : h("div", { className: "ws-actions" },
 				available
@@ -1005,27 +1025,31 @@ window.__ModuleLoader__.load({
 					log: (label, error) => console.error("[dsh-web-search]", label, error),
 				}),
 			}, ExaPanel));
-			const applyUpdate = async (version, spec) => {
-				const manager = ctx.remote.pluginManager;
-				if (manager === undefined || typeof manager.updateBundle !== "function") throw new Error("pluginManager unavailable");
-				return await manager.updateBundle("dsh-web-search", version, { spec });
-			};
-			ctx.slots.inject("plugins.detail.section", () => ctx.slots.register({
-				name: "plugins.detail.section",
-				id: "web-search-github-update",
-				order: 20,
-				locale: NS,
-				inject: () => ({
-					applyUpdate,
-					log: (label, error) => console.error("[dsh-web-search]", label, error),
-				}),
-			}, GithubUpdateSection));
+			// remote.pluginManager 仅在支持热更新的新宿主提供：通过子级 ctx.inject 按需挂载，
+			// 避免缺少该服务的旧宿主把整个客户端插件（含 ExaPanel）卡在 PENDING 状态。
+			ctx.inject(["remote.pluginManager"], (pmCtx) => {
+				const applyUpdate = async (version, spec) => {
+					const manager = pmCtx.remote.pluginManager;
+					if (manager === undefined || typeof manager.updateBundle !== "function") throw new Error("pluginManager unavailable");
+					return await manager.updateBundle("dsh-web-search", version, { spec });
+				};
+				pmCtx.slots.inject("plugins.detail.section", () => pmCtx.slots.register({
+					name: "plugins.detail.section",
+					id: "web-search-github-update",
+					order: 20,
+					locale: NS,
+					inject: () => ({
+						applyUpdate,
+						log: (label, error) => console.error("[dsh-web-search]", label, error),
+					}),
+				}, GithubUpdateSection));
+			});
 		}
 
 		exports.apply = apply;
 		// Cordis 按服务名声明依赖：remote.<命名空间> 必须逐个写出，
 		// 只声明 remote 只得到外层服务，取子服务会被拒绝。
-		exports.inject = ["remote", "remote.credentials", "remote.pluginManager", "slots", "locale", "configForms"];
+		exports.inject = ["remote", "remote.credentials", "slots", "locale", "configForms"];
 		exports.NS = NS;
 		return module.exports;
 	},

@@ -45,7 +45,7 @@ function typecheck(stage) {
 	], { cwd: stage, encoding: "utf8", timeout: 45_000, env: { PATH: process.env.PATH } });
 	process.stdout.write(child.stdout ?? "");
 	process.stderr.write(child.stderr ?? "");
-	return { status: child.status, signal: child.signal };
+	return { status: child.status, signal: child.signal, output: `${child.stdout ?? ""}${child.stderr ?? ""}` };
 }
 
 for (const [index, modules] of hosts.entries()) {
@@ -62,10 +62,11 @@ for (const [index, modules] of hosts.entries()) {
 	}
 	await writeFile(join(stage, "package.json"), JSON.stringify({ private: true, type: "module" }));
 	for (const name of ["cordis", "dsh-web", "dsh-llm", "dsh-tools", "dsh-system-prompt", "dsh-tool-web"]) {
-		const resolver = name === "dsh-llm" ? createRequire(host.resolve("@deepseek-ai/dsh-web/package.json")) : host;
-		const entry = resolveFrom(resolver, `@deepseek-ai/${name}`);
+		const entry = name === "dsh-llm"
+			? (resolveFrom(createRequire(host.resolve("@deepseek-ai/dsh-web/package.json")), `@deepseek-ai/${name}`) ?? resolveFrom(host, `@deepseek-ai/${name}`))
+			: resolveFrom(host, `@deepseek-ai/${name}`);
 		if (entry) await symlink(dirname(entry), join(scope, name), "dir");
-		else if (["cordis", "dsh-web", "dsh-llm"].includes(name)) throw new Error(`宿主缺少 @deepseek-ai/${name}（${modules}）`);
+		else if (["cordis", "dsh-web"].includes(name)) throw new Error(`宿主缺少 @deepseek-ai/${name}（${modules}）`);
 	}
 	await symlink(dirname(own.resolve("@deepseek-ai/schemastery/package.json")), join(scope, "schemastery"), "dir");
 	await symlink(dirname(own.resolve("undici/package.json")), join(stage, "node_modules", "undici"), "dir");
@@ -105,7 +106,8 @@ for (const [index, modules] of hosts.entries()) {
 		error: child.error?.message,
 	};
 	results.push(result);
-	await writeFile(join(stage, "test.log"), `${child.stdout ?? ""}${child.stderr ?? ""}`);
+	const typeLog = types.output ? `\n=== typecheck (status=${String(types.status)}) ===\n${types.output}` : "";
+	await writeFile(join(stage, "test.log"), `${child.stdout ?? ""}${child.stderr ?? ""}${typeLog}`);
 }
 await writeFile(join(run, "results.json"), JSON.stringify(results, null, 2) + "\n");
 console.log(`\nEvidence: ${run}`);

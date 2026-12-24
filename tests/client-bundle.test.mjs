@@ -64,9 +64,9 @@ test("manifest 声明 web 客户端并导出 ./client", async () => {
 	assert.ok(pkg.files.includes("client"));
 });
 
-test("必需服务逐个声明：remote.credentials 不能靠 remote 顺带", async () => {
+test("必需服务逐个声明：remote.credentials 不能靠 remote 顺带，且缺少 remote.pluginManager 不阻塞配置面板", async () => {
 	const bundle = loadBundle(await readFile(new URL("client/index.js", root), "utf8"));
-	assert.deepEqual(bundle.inject, ["remote", "remote.credentials", "remote.pluginManager", "slots", "locale", "configForms"]);
+	assert.deepEqual(bundle.inject, ["remote", "remote.credentials", "slots", "locale", "configForms"]);
 
 	// 反证：只声明 remote 时，真实 Cordis 会拒绝取子服务。
 	const ctx = new Context();
@@ -194,6 +194,27 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 			applyUpdate: section.applyUpdate,
 			log: () => {},
 		}), null);
+	} finally {
+		delete globalThis.window;
+		await mounted.dispose();
+	}
+});
+
+test("缺少 remote.pluginManager 的旧宿主仍能正常挂载 ExaPanel，不注册更新区域", async () => {
+	const bundle = loadBundle(await readFile(new URL("client/index.js", root), "utf8"));
+	const slots = [];
+	const mounted = await mount(bundle, {
+		locale: { register: () => {}, bind: () => (key) => String(key) },
+		slots: {
+			inject: (name, register) => { slots.push(name); register(); },
+			register: () => ({ dispose() {} }),
+		},
+		remote: {},
+		"remote.credentials": { describe: async () => ({ ok: true, value: {} }) },
+		configForms: { get: () => ({ getSnapshot: () => ({ value: {} }), set: () => true }) },
+	});
+	try {
+		assert.deepEqual(slots, ["plugins.bundle.config"]);
 	} finally {
 		delete globalThis.window;
 		await mounted.dispose();
@@ -343,16 +364,35 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 		assert.equal(failBanner.props["data-tone"], "error");
 		assert.match(textOf({ args: ["div", {}, ...failBanner.children] }), /bundle locked/u);
 
-		// 重试热更新成功（result.application = applied）：更新 installed 并隐藏立即更新按钮。
+		// 重试热更新成功（result.application = applied）：更新中展示 updateBusyHint，完成后更新 installed 并隐藏立即更新按钮。
 		updateResult = { ok: true, value: { result: { application: "applied" } } };
 		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow")[0].props.onClick();
 		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "confirmUpdate")[0].props.onClick();
+		const busyTree = render();
+		assert.equal(findAll(busyTree, (n) => n.props?.className === "ws-ghu-foot-meta" && textOf({ args: ["s", {}, ...n.children] }) === "updateBusyHint").length, 1);
 		await new Promise((r) => setTimeout(r, 0));
 		assert.equal(updateCalls.length, 2);
 		const doneTree = render();
 		assert.equal(findAll(doneTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow").length, 0);
 		const okBanner = findAll(doneTree, (n) => n.props?.className === "ws-ghu-banner")[0];
 		assert.equal(okBanner.props["data-tone"], "ok");
+
+		// 预发布版本号按 SemVer 数值段比较（rc.10 > rc.2，不能按字典序误判）。
+		globalThis.fetch = async () => ({
+			ok: true,
+			status: 200,
+			json: async () => ({
+				repository: "Luca4Don3/dsh-web-search",
+				version: "0.11.23-rc.10",
+				installed: "0.11.23-rc.2",
+				commit: sha,
+				spec: `github:Luca4Don3/dsh-web-search#${sha}`,
+				commitUrl: `https://github.com/Luca4Don3/dsh-web-search/commit/${sha}`,
+			}),
+		});
+		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "checkUpdate")[0].props.onClick();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.equal(findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow").length, 1);
 	} finally {
 		globalThis.fetch = origFetch;
 		delete globalThis.window;

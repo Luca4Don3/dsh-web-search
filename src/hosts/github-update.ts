@@ -72,6 +72,7 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 	const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
 	let cached: GithubUpdateInfo | undefined;
 	let cachedAt = Number.NEGATIVE_INFINITY;
+	let inflight: Promise<GithubUpdateInfo> | undefined;
 
 	async function requestJson(url: string): Promise<unknown> {
 		if (typeof fetchImpl !== "function") throw new GithubUpdateError("当前宿主没有可用的 fetch", "network");
@@ -136,10 +137,18 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 	return {
 		async check(request: { readonly force?: boolean } = {}): Promise<GithubUpdateInfo> {
 			if (request.force !== true && cached !== undefined && cacheTtlMs > 0 && now() - cachedAt < cacheTtlMs) return cached;
-			const info = await refresh();
-			cached = info;
-			cachedAt = now();
-			return info;
+			if (inflight !== undefined) return inflight;
+			const pending = refresh().then((info) => {
+				cached = info;
+				cachedAt = now();
+				return info;
+			});
+			inflight = pending;
+			try {
+				return await pending;
+			} finally {
+				if (inflight === pending) inflight = undefined;
+			}
 		},
 	};
 }

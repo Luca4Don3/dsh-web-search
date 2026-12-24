@@ -49,3 +49,22 @@ test("GitHub 限流明确分类", async () => {
   const checker = createGithubUpdateChecker({ fetch: async () => response({ message: "rate limit" }, 403) });
   await assert.rejects(checker.check(), (error) => error instanceof GithubUpdateError && error.code === "rate_limited");
 });
+
+test("并发检查合并为单次上游请求", async () => {
+  const calls = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const base = fetcher(calls);
+  const checker = createGithubUpdateChecker({
+    fetch: async (url) => {
+      if (String(url).includes("/commits/main")) await gate;
+      return base(url);
+    },
+  });
+  const first = checker.check();
+  const second = checker.check();
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a, b);
+  assert.equal(calls.length, 2, "并发检查不应重复请求 GitHub API");
+});

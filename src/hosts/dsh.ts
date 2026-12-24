@@ -705,20 +705,38 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 					status,
 					headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 				});
-				const writeJson = (response: ResponseLike, status: number, value: unknown): void => {
+				const writeJson = (response: ResponseLike, status: number, value: unknown, options: { head?: boolean; allow?: string } = {}): void => {
 					const body = JSON.stringify(value);
+					const headers: Record<string, string | number> = {
+						"content-type": "application/json; charset=utf-8",
+						"cache-control": "no-store",
+						"content-length": Buffer.byteLength(body),
+						...(options.allow === undefined ? {} : { allow: options.allow }),
+					};
 					if (typeof response.writeHead === "function") {
-						response.writeHead(status, {
-							"content-type": "application/json; charset=utf-8",
-							"cache-control": "no-store",
-							"content-length": Buffer.byteLength(body),
-						});
+						response.writeHead(status, headers);
 					} else {
 						response.statusCode = status;
 						response.setHeader?.("content-type", "application/json; charset=utf-8");
 						response.setHeader?.("cache-control", "no-store");
+						if (options.allow !== undefined) response.setHeader?.("allow", options.allow);
 					}
-					response.end?.(body);
+					response.end?.(options.head === true ? "" : body);
+				};
+				const rejectUnauthorized = (request: RequestLike, response: ResponseLike, head = false): boolean => {
+					const connection = (webCtx as { get?: (name: string) => unknown }).get?.("connection") as {
+						requestRejection?: (req: RequestLike) => number | undefined;
+					} | undefined;
+					const rejection = connection?.requestRejection?.(request);
+					if (rejection !== undefined) {
+						writeJson(response, rejection, { ok: false, error: rejection === 401 ? "unauthorized" : "forbidden" }, { head });
+						return true;
+					}
+					if (!isTrustedSameOrigin(request.headers)) {
+						writeJson(response, 403, { ok: false, error: "forbidden" }, { head });
+						return true;
+					}
+					return false;
 				};
 				const engineLike = engine as Partial<DetailedSearchEngine>;
 				webCtx.effect(
@@ -731,59 +749,48 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 						kind: "exact",
 						path: "/web-search/github-update",
 						handler: async (request, response) => {
+							const head = request.method === "HEAD";
 							try {
-								if (request.method !== "GET" && request.method !== "HEAD") {
-									writeJson(response, 405, { ok: false, error: "method not allowed" });
+								if (request.method !== "GET" && !head) {
+									writeJson(response, 405, { ok: false, error: "method not allowed" }, { allow: "GET, HEAD" });
 									return;
 								}
-								const connection = (webCtx as { get?: (name: string) => unknown }).get?.("connection") as {
-									requestRejection?: (req: RequestLike) => number | undefined;
-								} | undefined;
-								const rejection = connection?.requestRejection?.(request);
-								if (rejection !== undefined) {
-									writeJson(response, rejection, { ok: false, error: rejection === 401 ? "unauthorized" : "forbidden" });
-									return;
-								}
-								if (!isTrustedSameOrigin(request.headers)) {
-									writeJson(response, 403, { ok: false, error: "forbidden" });
-									return;
-								}
+								if (rejectUnauthorized(request, response, head)) return;
 								const info = await updateChecker.check({ force: forceRefreshRequested(request.url) });
 								writeJson(response, 200, {
 									...info,
 									...(pluginVersion === undefined ? {} : { installed: pluginVersion }),
-								});
+								}, { head });
 							} catch (error) {
 								const message = error instanceof Error ? error.message.slice(0, 300) : "GitHub 检查失败";
-								writeJson(response, 502, { error: message });
+								writeJson(response, 502, { error: message }, { head });
 							}
 						},
 					}),
 					"web-search: github update route",
 				);
-				// 清除冷却必须允许 POST：resource 只接 GET/HEAD，这里用 handler。
+				// 清除冷却必须允许 POST，并沿用同样的连接鉴权与同源校验，防止跨站请求触发状态变更。
 				webCtx.effect(
 					() => register({
 						kind: "exact",
 						path: "/web-search/clear-cooldown",
-						handler: (request, response) => {
+						handler: async (request, response) => {
 							if (request.method !== "POST") {
-								response.statusCode = 405;
-								response.setHeader?.("allow", "POST");
-								response.end?.("");
+								writeJson(response, 405, { ok: false, error: "method not allowed" }, { allow: "POST" });
 								return;
 							}
-							response.setHeader?.("content-type", "application/json; charset=utf-8");
-							response.setHeader?.("cache-control", "no-store");
+							if (rejectUnauthorized(request, response)) return;
 							const clear = (engine as Partial<DetailedSearchEngine>).clearCooldowns;
 							if (typeof clear !== "function") {
-								response.end?.(JSON.stringify({ cleared: 0 }));
+								writeJson(response, 200, { cleared: 0 });
 								return;
 							}
-							void clear.call(engine).then(
-								(cleared) => response.end?.(JSON.stringify({ cleared })),
-								() => { response.statusCode = 500; response.end?.(JSON.stringify({ cleared: 0 })); },
-							);
+							try {
+								const cleared = await clear.call(engine);
+								writeJson(response, 200, { cleared });
+							} catch {
+								writeJson(response, 500, { cleared: 0 });
+							}
 						},
 					}),
 					"web-search: cooldown route",

@@ -7,8 +7,11 @@ import * as cordis from "@deepseek-ai/cordis";
 const source = await readFile("./client/index.js", "utf8");
 const declared = source.match(/exports\.inject\s*=\s*(\[[^\]]*\])/u);
 assert.ok(declared, "client/index.js 必须声明 exports.inject");
-const inject = JSON.parse(declared[1].replaceAll("'", '"'));
-const associated = inject.filter((name) => name.includes("."));
+const inject = [
+	...JSON.parse(declared[1].replaceAll("'", '"')),
+	...[...source.matchAll(/ctx\.inject\(\s*(\[[^\]]*\])/gu)].flatMap((match) => JSON.parse(match[1].replaceAll("'", '"'))),
+];
+const associated = [...new Set(inject.filter((name) => name.includes(".")))];
 const manifest = JSON.parse(await readFile("./node_modules/@deepseek-ai/dsh-web/package.json", "utf8"));
 const [major, minor] = manifest.version.split(".").map(Number);
 // 0.2／0.3 线宿主用 `.` 键名；0.4 起改用 `:`，兼容层移除后必须迁移。

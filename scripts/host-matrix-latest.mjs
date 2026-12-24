@@ -33,7 +33,7 @@ for (const version of versions) {
 	await writeFile(join(directory, "package.json"), JSON.stringify({ name: `host-${version}`, private: true, type: "module" }));
 	console.log(`\n=== 安装 ${version} 的隔离宿主 ===`);
 	npm([
-		"install", "--prefix", directory, "--no-audit", "--no-fund", "--silent",
+		"install", "--prefix", directory, "--ignore-scripts", "--no-audit", "--no-fund", "--silent",
 		...packages.map((name) => `@deepseek-ai/${name}@${version}`),
 	]);
 	modules.push(join(directory, "node_modules"));
