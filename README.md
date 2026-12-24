@@ -87,6 +87,8 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 `.github/workflows/host-matrix.yml` 每周一 UTC 02:00（Asia/Shanghai 10:00）解析 `latest`／`next`／`alpha` 三个通道、安装隔离宿主重跑矩阵，并在最新发布版本不在 `engines.dsh` 里时明确失败——这就是「逐版本枚举」的维护代价的告警线，避免新版本静默被拒装。
 
+2026-12-24 另做了一次**隔离安装真机验证**：在临时 `DSH_HOME` 里安装 `@deepseek-ai/dsh@0.4.0-alpha.1`，用 `link:` 装入本仓库后启动 `dsh web`——宿主接受该版本，bundle 补丁把 `web` 行切到 `free-first`／`local-first`，`/web-search/exa-budget` 与 `/web-search/github-update` 正常响应，插件详情页的「设置（Exa 搜索）」与「概述 → GitHub 版本」区块在真实浏览器里渲染，后者显示「已是最新 · 与 GitHub main 同步」。本节结论均来自这次实测；截图等证据留在项目的 `.temp/`，不随包发布。
+
 未声明的只有 `0.2.3-alpha.1`–`alpha.3`：它们的变化都在 `dsh-tool-web` 层（参数错误改为带 `INVALID_ARGS` 的 `ToolArgsError`、DeepSeek 后端改依赖 `dsh-deepseek-auth`），不触达提供方接口，且已被 `alpha.4` 取代。**不是因为会坏而排除，而是因为没有逐个验证**：宁可明确拒绝，也不挂一个没跑过的「支持」。仍在这三个 alpha 上的用户升级到 `alpha.4` 即可安装。
 
 Pi 侧同样按特性核对：`1.5.0` 把工具参数校验换到 `@earendil-works/pi-schema`（只接受 JSON Schema 子集），本插件的 schema 只用 Object／String／Integer／Optional／Union／Literal，不涉及 `Refine`／`BigInt`／`Undefined`／codec；`1.6.0` 改了扩展组件 `render()` 的返回类型，本插件不注册 TUI 组件；`1.10.0` 的破坏性变更在 `codemode`，本插件不使用。三项都不需要改代码。
