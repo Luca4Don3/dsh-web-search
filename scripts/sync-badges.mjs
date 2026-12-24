@@ -8,7 +8,7 @@ const repo = execFileSync("git", ["-C", dir, "remote", "get-url", "origin"], { e
 
 const version = "https://img.shields.io/badge/version-" + pkg.version + "-blue";
 const ci = "https://github.com/" + repo + "/actions/workflows/ci.yml/badge.svg";
-const license = "https://img.shields.io/badge/license-MIT-green";
+const license = "https://img.shields.io/badge/license-MITNC-green";
 const node = "https://img.shields.io/badge/node-%E2%89%A524-brightgreen";
 const topic = "https://img.shields.io/badge/topic-dsh--plugin-blueviolet";
 

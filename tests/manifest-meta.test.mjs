@@ -6,10 +6,12 @@ import test from "node:test";
 const root = new URL("../", import.meta.url);
 const pkg = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
 
-test("许可证为 MIT，且 LICENSE 文件与声明一致", async () => {
-	assert.equal(pkg.license, "MIT");
+test("许可证为 MITNC-1.0，且 LICENSE 文件与声明一致", async () => {
+	assert.equal(pkg.license, "LicenseRef-MITNC-1.0");
 	const license = await readFile(new URL("LICENSE", root), "utf8");
-	assert.match(license, /^MIT License/u);
+	assert.match(license, /^MIT \+ NO CLAUDE License \(MITNC-1\.0\)\nSPDX-License-Identifier: LicenseRef-MITNC-1\.0\n/u);
+	assert.match(license, /Copyright \(c\) 2026 Luca4Don3/u);
+	assert.match(license, /2\. NO CLAUDE EXCLUSION AND RESERVATION OF RIGHTS\./u);
 });
 
 test("市场标识：包根 icon 存在且在被 files 收录的目录内", async () => {
