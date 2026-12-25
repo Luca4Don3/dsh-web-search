@@ -15,7 +15,9 @@ const REF = "EXA_API_KEY";
 /** 加载 bundle，返回它注册的模块导出。 */
 function loadBundle(source) {
 	const fakeReact = {
+		Fragment: "Fragment",
 		createElement: (...args) => ({ args }),
+		useSyncExternalStore: (_subscribe, read) => read(),
 		useState: (value) => [value, () => {}],
 		useEffect: () => {},
 		useCallback: (fn) => fn,
@@ -129,7 +131,7 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale.length, 1);
 		assert.equal(calls.locale[0][0], "dsh-web-search.settings");
 		// 面板文案必须齐全，避免渲染出 undefined。
-		for (const key of ["title", "description", "keyLabel", "keyHint", "configured", "unset", "readonly", "billingTitle", "billingHint", "budgetTitle", "budgetTodayTitle", "budgetEmpty", "save", "clear", "clearCooldown", "saving", "saved", "cleared", "empty", "saveFailed", "clearFailed", "billingFailed", "loadFailed", "cooldownFailed", "footnote", "updateTitle", "updateDesc", "checkUpdate", "updateNow", "updateUnavailable", "updateHint", "confirmUpdate", "cancel", "updating", "updateApplied", "updateRestartRequired", "updateInstalled"]) {
+		for (const key of ["title", "description", "keyLabel", "keyHint", "configured", "unset", "readonly", "billingTitle", "billingHint", "budgetTitle", "budgetTodayTitle", "budgetEmpty", "save", "clear", "clearCooldown", "saving", "saved", "cleared", "empty", "saveFailed", "clearFailed", "billingFailed", "loadFailed", "cooldownFailed", "footnote", "updateTitle", "updateDesc", "updateBadgeAvailable", "updateSource", "latestCommit", "checkUpdate", "checkingUpdate", "updateNow", "updateUnavailable", "updateConfirmHint", "confirmUpdate", "cancel", "updateClose", "updateFinish", "updateRetry", "updating", "updateBusyHint", "updateAppliedTitle", "updateApplied", "updateRestartTitle", "updateRestartRequired", "updateInstalled"]) {
 			assert.equal(typeof calls.locale[0][1].zh[key], "string", key);
 			assert.equal(typeof calls.locale[0][1].en[key], "string", key);
 		}
@@ -137,8 +139,9 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		assert.equal(calls.locale[0][1].zh.budgetRemaining("$9.88"), "剩余 $9.88");
 		assert.equal(calls.locale[0][1].en.budgetRemaining("$9.88"), "$9.88 left");
 		assert.equal(calls.locale[0][1].zh.budgetTodayUsage("$0.02", "$1.00"), "今日已用 $0.02 / $1.00");
-		assert.equal(calls.locale[0][1].zh.updateConfirm("0.11.19"), "确认更新到 0.11.19？更新会短暂停止并重新加载插件。");
-		assert.equal(calls.slots.length, 2);
+		assert.equal(calls.locale[0][1].zh.updateNow.replace("{version}", "0.11.24"), "升级到 0.11.24");
+		assert.equal(calls.locale[0][1].en.updateNow.replace("{version}", "0.11.24"), "Upgrade to 0.11.24");
+		assert.equal(calls.slots.length, 3);
 		assert.equal(calls.slots[0][0], "plugins.bundle.config");
 		calls.slots[0][1]();
 		assert.equal(registered.name, "plugins.bundle.config");
@@ -169,30 +172,41 @@ test("面板注册 plugins.bundle.config，并按远端契约读写凭据", asyn
 		for (const expected of ["ws-section", "ws-title", "ws-desc", "ws-panel", "ws-field", "ws-row", "ws-actions", "ws-footnote"]) {
 			assert.ok(classes.has(expected), `缺少官方结构类：${expected}`);
 		}
-		assert.equal(calls.slots[1][0], "plugins.detail.section");
+		assert.equal(calls.slots[1][0], "plugins.detail.badge");
 		calls.slots[1][1]();
-		assert.equal(registered.name, "plugins.detail.section");
-		assert.equal(registered.id, "web-search-github-update");
+		assert.equal(registered.name, "plugins.detail.badge");
+		assert.equal(registered.id, "web-search-github-update-badge");
 		assert.equal(registered.locale, "dsh-web-search.settings");
-		const section = registered.inject();
-		assert.equal(typeof section.applyUpdate, "function");
-		const answer = await section.applyUpdate("0.11.19", "github:Luca4Don3/dsh-web-search#c9988bb0d9bc138805935f195c425c9eb46be71d");
+		const badgeInjected = registered.inject();
+		const badgeComponent = registeredComponent;
+		assert.equal(typeof badgeInjected.store?.getSnapshot, "function");
+
+		assert.equal(calls.slots[2][0], "plugins.detail.actions");
+		calls.slots[2][1]();
+		assert.equal(registered.name, "plugins.detail.actions");
+		assert.equal(registered.id, "web-search-github-update-actions");
+		assert.equal(registered.locale, "dsh-web-search.settings");
+		const actionsInjected = registered.inject();
+		const actionsComponent = registeredComponent;
+		assert.equal(actionsInjected.store, badgeInjected.store, "标题徽标与顶部按钮必须共享同一份更新状态");
+		assert.equal(typeof actionsInjected.applyUpdate, "function");
+		const answer = await actionsInjected.applyUpdate("0.11.19", "github:Luca4Don3/dsh-web-search#c9988bb0d9bc138805935f195c425c9eb46be71d");
 		assert.equal(answer.ok, true);
 		assert.deepEqual(calls.update, ["dsh-web-search", "0.11.19", { spec: "github:Luca4Don3/dsh-web-search#c9988bb0d9bc138805935f195c425c9eb46be71d" }]);
-		// 更新区域只出现在 dsh-web-search 的 bundle 详情页，不是全局 Plugins 页。
-		const detail = renderPanel(registeredComponent, {
-			subject: { kind: "bundle", pkg: { name: "dsh-web-search" } },
-			applyUpdate: section.applyUpdate,
-			log: () => {},
+		// 更新按钮与标题徽标只出现在 dsh-web-search 的 bundle 详情页，不是全局 Plugins 页。
+		const detail = renderPanel(actionsComponent, {
+			subject: { kind: "bundle", pkg: { name: "dsh-web-search", version: "0.11.23" } },
+			...actionsInjected,
 		});
 		const detailClasses = collectClasses(detail);
-		for (const expected of ["ws-section", "ws-title", "ws-desc", "ws-panel", "ws-actions"]) {
-			assert.ok(detailClasses.has(expected), `详情页更新区域缺少结构类：${expected}`);
-		}
-		assert.equal(renderPanel(registeredComponent, {
+		assert.ok(detailClasses.has("ws-ghu-action"), "详情页顶部更新操作区缺少按钮类 ws-ghu-action");
+		assert.equal(renderPanel(actionsComponent, {
 			subject: { kind: "bundle", pkg: { name: "another-plugin" } },
-			applyUpdate: section.applyUpdate,
-			log: () => {},
+			...actionsInjected,
+		}), null);
+		assert.equal(renderPanel(badgeComponent, {
+			subject: { kind: "bundle", pkg: { name: "another-plugin" } },
+			...badgeInjected,
 		}), null);
 	} finally {
 		delete globalThis.window;
@@ -229,13 +243,15 @@ test("面板刷新成功后清理滞留的 loadFailed 错误，且开关具备�
 	assert.match(source, /return \(\) => \{ cancelled = true; \};/u, "卸载时应取消未完成的刷新写回");
 });
 
-test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.application 解析与错误详情展示", async () => {
+test("GitHub 顶部更新入口：支持 force 刷新、标题徽标、原生 Modal 确认/重试、result.application 与 SemVer 2.0 比较", async () => {
 	const source = await readFile(new URL("client/index.js", root), "utf8");
 	const slots = [];
 	let cursor = 0;
 	let effects = [];
 	const statefulReact = {
+		Fragment: "Fragment",
 		createElement: (...args) => ({ args }),
+		useSyncExternalStore: (_subscribe, read) => read(),
 		useState: (initial) => {
 			const index = cursor++;
 			if (!(index in slots)) slots[index] = initial;
@@ -245,9 +261,15 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 		useEffect: (callback) => { effects.push(callback); },
 		useCallback: (fn) => fn,
 	};
-	const fakePrimitives = new Proxy({}, {
-		get: (_target, name) => String(name),
-	});
+	const Modal = function Modal() {};
+	const Tag = function Tag() {};
+	const StateDot = function StateDot() {};
+	const fakePrimitives = {
+		Button: "Button",
+		Modal,
+		Tag,
+		StateDot,
+	};
 	let bundle;
 	globalThis.window = { __ModuleLoader__: { load: (entry) => {
 		bundle = entry.factory((name) => {
@@ -258,8 +280,10 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 	} } };
 	new Function(source)();
 
-	let detailComponent;
-	let detailInjected;
+	let actionsComponent;
+	let actionsInjected;
+	let badgeComponent;
+	let badgeInjected;
 	let updateResult = { ok: true, value: { result: { application: "failed", error: { diagnostic: "bundle locked" } } } };
 	const updateCalls = [];
 	const mounted = await mount(bundle, {
@@ -267,9 +291,12 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 		slots: {
 			inject: (_name, register) => { register(); },
 			register: (definition, component) => {
-				if (definition.name === "plugins.detail.section") {
-					detailComponent = component;
-					detailInjected = definition.inject();
+				if (definition.name === "plugins.detail.actions") {
+					actionsComponent = component;
+					actionsInjected = definition.inject();
+				} else if (definition.name === "plugins.detail.badge") {
+					badgeComponent = component;
+					badgeInjected = definition.inject();
 				}
 				return { dispose() {} };
 			},
@@ -299,14 +326,14 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 			status: 200,
 			json: async () => ({
 				repository: "Luca4Don3/dsh-web-search",
-				version: "0.11.20",
-				installed: "0.11.19",
+				version: "0.11.24",
+				installed: "0.11.23",
 				commit: sha,
 				spec: `github:Luca4Don3/dsh-web-search#${sha}`,
 				commitUrl: `https://github.com/Luca4Don3/dsh-web-search/commit/${sha}`,
-				commitMessage: "feat(dsh): redesign update UI",
-				publishedAt: "2026-12-22T06:00:00Z",
-				checkedAt: "2026-12-22T07:00:00Z",
+				commitMessage: "feat(dsh): align update button with native style",
+				publishedAt: "2026-12-24T05:00:00Z",
+				checkedAt: "2026-12-24T05:10:00Z",
 			}),
 		};
 	};
@@ -316,6 +343,7 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 		if (Array.isArray(node)) { for (const item of node) findAll(item, pred, out); return out; }
 		const [type, props, ...children] = node.args ?? [];
 		if (type !== undefined && pred({ type, props, children })) out.push({ type, props, children });
+		if (props?.footer !== undefined) findAll(props.footer, pred, out);
 		findAll(children, pred, out);
 		return out;
 	};
@@ -323,59 +351,86 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 		if (typeof node === "string" || typeof node === "number") return String(node);
 		if (Array.isArray(node)) return node.map(textOf).join("");
 		if (!node || typeof node !== "object") return "";
-		const [, , ...children] = node.args ?? [];
-		return children.map(textOf).join("");
+		const [, props, ...children] = node.args ?? [];
+		return [props?.footer, ...children].map(textOf).join("");
 	};
 
 	try {
+		const subject = { kind: "bundle", pkg: { name: "dsh-web-search", version: "0.11.23" } };
 		const render = () => {
 			cursor = 0;
 			effects = [];
-			return detailComponent({
+			return actionsComponent({
 				t: (key) => key,
-				subject: { kind: "bundle", pkg: { name: "dsh-web-search" } },
-				...detailInjected,
+				subject,
+				...actionsInjected,
 			});
 		};
+		const renderBadge = () => badgeComponent({
+			t: (key) => key,
+			subject,
+			...badgeInjected,
+		});
 
-		// 初始检查失败：透出服务端 502 错误信息。
+		// 初始检查失败：顶部操作区透出服务端 502 错误信息，不显示可更新徽标。
 		render();
 		for (const fn of effects) fn();
 		await new Promise((r) => setTimeout(r, 0));
 		assert.deepEqual(fetched, ["/web-search/github-update"]);
-		const errBanner = findAll(render(), (n) => n.props?.className === "ws-ghu-banner")[0];
-		assert.equal(errBanner.props["data-tone"], "error");
-		assert.match(textOf({ args: ["div", {}, ...errBanner.children] }), /GitHub API 限流/u);
+		assert.equal(renderBadge(), null);
+		const errNote = findAll(render(), (n) => n.props?.className === "ws-ghu-note")[0];
+		assert.equal(errNote.props["data-tone"], "error");
+		assert.match(textOf({ args: ["span", {}, ...errNote.children] }), /GitHub API 限流/u);
 
-		// 手动检查带上 ?force=1，发现新版本并展示提交摘要与主操作按钮。
+		// 手动检查带上 ?force=1，发现新版本后标题旁出现原生 Tag 徽标、顶部出现主升级按钮。
 		fetchMode = "ok";
 		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "checkUpdate")[0].props.onClick();
 		await new Promise((r) => setTimeout(r, 0));
 		assert.equal(fetched[1], "/web-search/github-update?force=1");
+		const badgeNode = renderBadge();
+		assert.equal(badgeNode.args[0], Tag);
+		assert.equal(badgeNode.args[1].tone, "info");
+		assert.equal(textOf(badgeNode), "updateBadgeAvailable");
 		const availTree = render();
 		const updateBtn = findAll(availTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow")[0];
 		assert.equal(updateBtn.props.variant, "primary");
+		assert.equal(updateBtn.props.size, "md");
 
-		// 更新失败时展示宿主返回的具体 diagnostic。
+		// 点击升级弹出原生 Modal，展示版本对比、提交摘要与主确认按钮。
 		updateBtn.props.onClick();
-		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "confirmUpdate")[0].props.onClick();
-		await new Promise((r) => setTimeout(r, 0));
-		const failBanner = findAll(render(), (n) => n.props?.className === "ws-ghu-banner")[0];
-		assert.equal(failBanner.props["data-tone"], "error");
-		assert.match(textOf({ args: ["div", {}, ...failBanner.children] }), /bundle locked/u);
+		const confirmTree = render();
+		const modalNode = findAll(confirmTree, (n) => n.type === Modal)[0];
+		assert.ok(modalNode, "应使用原生 Modal 展示更新确认对话框");
+		assert.equal(modalNode.props.open, true);
+		assert.match(textOf(confirmTree), /v0\.11\.23/u);
+		assert.match(textOf(confirmTree), /v0\.11\.24/u);
+		assert.match(textOf(confirmTree), /feat\(dsh\): align update button with native style/u);
 
-		// 重试热更新成功（result.application = applied）：更新中展示 updateBusyHint，完成后更新 installed 并隐藏立即更新按钮。
-		updateResult = { ok: true, value: { result: { application: "applied" } } };
-		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow")[0].props.onClick();
-		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "confirmUpdate")[0].props.onClick();
+		// 更新失败时在 Modal 中展示宿主返回的具体 diagnostic 与重试按钮。
+		findAll(confirmTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "confirmUpdate")[0].props.onClick();
+		await new Promise((r) => setTimeout(r, 0));
+		const failTree = render();
+		const failOutcome = findAll(failTree, (n) => n.props?.className === "ws-ghu-outcome")[0];
+		assert.equal(failOutcome.props["data-tone"], "error");
+		assert.match(textOf({ args: ["div", {}, ...failOutcome.children] }), /bundle locked/u);
+
+		// 点击重试进入 running（展示 StateDot 与 updateBusyHint），收到 restart-required 后展示 warn 结果并隐藏徽标与升级按钮。
+		updateResult = { ok: true, value: { result: { application: "restart-required" } } };
+		findAll(failTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateRetry")[0].props.onClick();
 		const busyTree = render();
-		assert.equal(findAll(busyTree, (n) => n.props?.className === "ws-ghu-foot-meta" && textOf({ args: ["s", {}, ...n.children] }) === "updateBusyHint").length, 1);
+		assert.equal(findAll(busyTree, (n) => n.type === StateDot && n.props?.state === "ongoing").length, 1);
+		assert.match(textOf(busyTree), /updateBusyHint/u);
 		await new Promise((r) => setTimeout(r, 0));
 		assert.equal(updateCalls.length, 2);
 		const doneTree = render();
+		assert.equal(renderBadge(), null);
 		assert.equal(findAll(doneTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow").length, 0);
-		const okBanner = findAll(doneTree, (n) => n.props?.className === "ws-ghu-banner")[0];
-		assert.equal(okBanner.props["data-tone"], "ok");
+		const warnOutcome = findAll(doneTree, (n) => n.props?.className === "ws-ghu-outcome")[0];
+		assert.equal(warnOutcome.props["data-tone"], "warn");
+		assert.match(textOf({ args: ["div", {}, ...warnOutcome.children] }), /updateRestartRequired/u);
+		// 关闭 Modal。
+		findAll(doneTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateFinish")[0].props.onClick();
+		assert.equal(findAll(render(), (n) => n.type === Modal).length, 0);
 
 		// 预发布版本号按 SemVer 数值段比较（rc.10 > rc.2，不能按字典序误判）。
 		globalThis.fetch = async () => ({
@@ -383,8 +438,8 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 			status: 200,
 			json: async () => ({
 				repository: "Luca4Don3/dsh-web-search",
-				version: "0.11.23-rc.10",
-				installed: "0.11.23-rc.2",
+				version: "0.11.24-rc.10",
+				installed: "0.11.24-rc.2",
 				commit: sha,
 				spec: `github:Luca4Don3/dsh-web-search#${sha}`,
 				commitUrl: `https://github.com/Luca4Don3/dsh-web-search/commit/${sha}`,
@@ -393,6 +448,89 @@ test("GitHub 更新卡片：支持 force 刷新、确认抽屉、result.applicat
 		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "checkUpdate")[0].props.onClick();
 		await new Promise((r) => setTimeout(r, 0));
 		assert.equal(findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow").length, 1);
+		assert.equal(textOf(renderBadge()), "updateBadgeAvailable");
+	} finally {
+		globalThis.fetch = origFetch;
+		delete globalThis.window;
+		await mounted.dispose();
+	}
+});
+
+test("缺少 Modal/Tag/StateDot 原语时降级渲染自定义标签与弹窗", async () => {
+	const source = await readFile(new URL("client/index.js", root), "utf8");
+	let effects = [];
+	const minimalReact = {
+		Fragment: "Fragment",
+		createElement: (...args) => ({ args }),
+		useSyncExternalStore: (_subscribe, read) => read(),
+		useState: (initial) => [initial, () => {}],
+		useEffect: (callback) => { effects.push(callback); },
+		useCallback: (fn) => fn,
+	};
+	let bundle;
+	globalThis.window = { __ModuleLoader__: { load: (entry) => {
+		bundle = entry.factory((name) => {
+			if (name === "react") return minimalReact;
+			if (name === "@deepseek-ai/dsh-client-ui-primitives") return { Button: "button" };
+			throw new Error("unexpected module: " + name);
+		});
+	} } };
+	new Function(source)();
+
+	let actionsComponent;
+	let actionsInjected;
+	let badgeComponent;
+	let badgeInjected;
+	const mounted = await mount(bundle, {
+		locale: { register: () => {}, bind: () => (key) => String(key) },
+		slots: {
+			inject: (_name, register) => { register(); },
+			register: (definition, component) => {
+				if (definition.name === "plugins.detail.actions") {
+					actionsComponent = component;
+					actionsInjected = definition.inject();
+				} else if (definition.name === "plugins.detail.badge") {
+					badgeComponent = component;
+					badgeInjected = definition.inject();
+				}
+				return { dispose() {} };
+			},
+		},
+		remote: {},
+		"remote.credentials": { describe: async () => ({ ok: true, value: {} }) },
+		"remote.pluginManager": {
+			updateBundle: async () => ({ ok: true, value: { result: { application: "applied" } } }),
+		},
+		configForms: { get: () => ({ getSnapshot: () => ({ value: {} }), set: () => true }) },
+	});
+
+	const origFetch = globalThis.fetch;
+	const sha = "b".repeat(40);
+	globalThis.fetch = async () => ({
+		ok: true,
+		status: 200,
+		json: async () => ({
+			repository: "Luca4Don3/dsh-web-search",
+			version: "0.11.24",
+			installed: "0.11.23",
+			commit: sha,
+			spec: `github:Luca4Don3/dsh-web-search#${sha}`,
+		}),
+	});
+	try {
+		const subject = { kind: "bundle", pkg: { name: "dsh-web-search", version: "0.11.23" } };
+		actionsComponent({ t: (k) => k, subject, ...actionsInjected });
+		for (const fn of effects) fn();
+		await new Promise((r) => setTimeout(r, 0));
+
+		const badgeTree = badgeComponent({ t: (k) => k, subject, ...badgeInjected });
+		assert.equal(badgeTree.args[0], "span");
+		assert.equal(badgeTree.args[1].className, "ws-ghu-tag");
+
+		actionsInjected.store.patch({ dialog: "confirm" });
+		const dialogClasses = collectClasses(actionsComponent({ t: (k) => k, subject, ...actionsInjected }));
+		assert.ok(dialogClasses.has("ws-ghu-fallback-mask"));
+		assert.ok(dialogClasses.has("ws-ghu-fallback-card"));
 	} finally {
 		globalThis.fetch = origFetch;
 		delete globalThis.window;
