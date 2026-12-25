@@ -320,3 +320,5 @@ npm run test:hosts -- /absolute/path/to/rc5/node_modules /absolute/path/to/alpha
 ## 许可证
 
 本项目采用 [MITNC-1.1（MIT + No Capture）许可证](LICENSE)，SPDX 标识为 `LicenseRef-MITNC-1.1`。MITNC 不是 OSI 认可的开源许可证，本项目属于 source-available；「禁止捕获条款」按行为排除那些在公开第三方作品上训练模型后、对合法科研/安全/AI 研究施加不对称限制或对前沿模型设置不对称 VIP 门槛的受控群体（不点名具体公司），同时保留独立开发者使用 AI 工具的正常权利。中文译文见[版权说明](NOTICE.md#mitnc-许可证中文译文)。
+
+<!-- 发布纪律负例：仅改 README、不升版本 -->
