@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.24-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.25-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -304,4 +304,4 @@ npm run test:hosts -- /absolute/path/to/rc5/node_modules /absolute/path/to/alpha
 
 ## 许可证
 
-本项目采用 [MITNC-1.0（MIT + NO CLAUDE）许可证](LICENSE)，SPDX 标识为 `LicenseRef-MITNC-1.0`。MITNC 不是 OSI 认可的开源许可证，本项目属于 source-available；「禁止 Claude 条款」限制 Anthropic, PBC 及其关联方使用本作品。中文译文见[版权说明](NOTICE.md#mitnc-许可证中文译文)。
+本项目采用 [MITNC-1.1（MIT + No Capture）许可证](LICENSE)，SPDX 标识为 `LicenseRef-MITNC-1.1`。MITNC 不是 OSI 认可的开源许可证，本项目属于 source-available；「禁止捕获条款」按行为排除那些在公开第三方作品上训练模型后、对合法科研/安全/AI 研究施加不对称限制或对前沿模型设置不对称 VIP 门槛的受控群体（不点名具体公司），同时保留独立开发者使用 AI 工具的正常权利。中文译文见[版权说明](NOTICE.md#mitnc-许可证中文译文)。
