@@ -318,6 +318,9 @@ test("GitHub 顶部更新入口：支持 force 刷新、标题徽标、原生 Mo
 	const sha = "a".repeat(40);
 	globalThis.fetch = async (url) => {
 		fetched.push(String(url));
+		if (fetchMode === "stale") {
+			return { ok: true, status: 200, json: async () => ({ repository: "Luca4Don3/dsh-web-search", version: "0.11.25", installed: "0.11.25", running: "0.11.24", commit: sha, spec: "github:Luca4Don3/dsh-web-search#" + sha, commitUrl: "https://github.com/Luca4Don3/dsh-web-search/commit/" + sha }) };
+		}
 		if (fetchMode === "error") {
 			return { ok: false, status: 502, json: async () => ({ error: "GitHub API 限流，请稍后再试" }) };
 		}
@@ -431,6 +434,17 @@ test("GitHub 顶部更新入口：支持 force 刷新、标题徽标、原生 Mo
 		// 关闭 Modal。
 		findAll(doneTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateFinish")[0].props.onClick();
 		assert.equal(findAll(render(), (n) => n.type === Modal).length, 0);
+
+		// 磁盘已装到 main 的版本、但运行中的宿主仍是旧版本：不显示升级按钮，提示重启 DSH 生效。
+		fetchMode = "stale";
+		findAll(render(), (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "checkUpdate")[0].props.onClick();
+		await new Promise((r) => setTimeout(r, 0));
+		const staleTree = render();
+		assert.equal(findAll(staleTree, (n) => n.type === "Button" && textOf({ args: ["b", {}, ...n.children] }) === "updateNow").length, 0);
+		assert.equal(renderBadge(), null);
+		const staleNote = findAll(staleTree, (n) => n.props?.className === "ws-ghu-note" && n.props["data-tone"] === "warn")[0];
+		assert.ok(staleNote, "应提示重启 DSH 后生效");
+		assert.match(textOf({ args: ["span", {}, ...staleNote.children] }), /updateRestartPending/u);
 
 		// 预发布版本号按 SemVer 数值段比较（rc.10 > rc.2，不能按字典序误判）。
 		globalThis.fetch = async () => ({

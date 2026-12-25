@@ -80,6 +80,7 @@ window.__ModuleLoader__.load({
 			updateRestartTitle: "已更新到 {version}",
 			updateRestartRequired: "重启 DSH 后生效。",
 			updateInstalled: "更新已安装。",
+			updateRestartPending: "已安装 {installed}，重启 DSH 后生效（当前运行 {running}）",
 			updateFailed: "更新失败。",
 			updateUnknown: "未知",
 			updateUnavailable: "无法连接宿主检查更新。",
@@ -146,6 +147,7 @@ window.__ModuleLoader__.load({
 			updateRestartTitle: "Updated to {version}",
 			updateRestartRequired: "Restart DSH to finish applying this update.",
 			updateInstalled: "Update installed.",
+			updateRestartPending: "Installed {installed}; restart DSH to apply (running {running})",
 			updateFailed: "Update failed.",
 			updateUnknown: "Unknown",
 			updateUnavailable: "Cannot reach the host to check GitHub.",
@@ -745,6 +747,7 @@ window.__ModuleLoader__.load({
 			let state = {
 				phase: "idle",
 				installed: undefined,
+				running: undefined,
 				latest: undefined,
 				error: null,
 				flash: null,
@@ -854,10 +857,14 @@ window.__ModuleLoader__.load({
 				}
 				if (isCancelled()) return;
 				const nextInstalled = typeof latest.installed === "string" ? latest.installed : props.subject?.pkg?.version;
-				store.patch({ phase: "ready", installed: nextInstalled, latest, error: null });
+				const nextRunning = typeof latest.running === "string" ? latest.running : undefined;
+				store.patch({ phase: "ready", installed: nextInstalled, running: nextRunning, latest, error: null });
 				if (manual) {
 					const newer = nextInstalled !== undefined && compareVersions(latest.version, nextInstalled) > 0;
-					if (!newer) store.setFlash(t("upToDate"));
+					// 磁盘已装到最新、但运行中的宿主还是旧版本时，提示重启而不是「已是最新」。
+					const restartPending = !newer && nextInstalled !== undefined && nextRunning !== undefined
+						&& compareVersions(nextInstalled, nextRunning) > 0;
+					if (!newer && !restartPending) store.setFlash(t("upToDate"));
 				}
 			}, [props, store, t, target]);
 
@@ -874,6 +881,8 @@ window.__ModuleLoader__.load({
 			const installed = state.installed ?? props.subject?.pkg?.version;
 			const latest = state.latest;
 			const available = installed !== undefined && latest !== undefined && compareVersions(latest.version, installed) > 0;
+			const running = state.running;
+			const staleRunning = installed !== undefined && running !== undefined && compareVersions(installed, running) > 0;
 			const checking = state.phase === "checking";
 			const updating = state.dialog === "running";
 			const busy = checking || updating;
@@ -1001,10 +1010,19 @@ window.__ModuleLoader__.load({
 						]
 						: h(Button, { variant: "primary", onClick: closeDialog }, t("updateFinish"));
 
+			const restartPendingNote = !available && staleRunning
+				? t("updateRestartPending")
+					.replace("{installed}", formatVersion(installed) ?? String(installed))
+					.replace("{running}", formatVersion(running) ?? String(running))
+				: null;
 			const statusNote = state.error !== null && state.dialog === null
 				? h("span", { className: "ws-ghu-note", "data-tone": "error", role: "alert", title: state.error },
 					iconAlert(),
 					h("span", { className: "ws-ghu-note-text" }, state.error))
+				: restartPendingNote !== null
+					? h("span", { className: "ws-ghu-note", "data-tone": "warn", role: "status" },
+						iconInfo(),
+						h("span", { className: "ws-ghu-note-text" }, restartPendingNote))
 				: state.flash !== null
 					? h("span", { className: "ws-ghu-note", "data-tone": "ok", role: "status" },
 						iconCheck(),

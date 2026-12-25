@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.25-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.26-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -59,6 +59,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 - 只读检查公开仓库 `Luca4Don3/dsh-web-search` 的 `main` 最新 commit 与该 commit 的 `package.json`（带同源校验与 5 分钟缓存，手动点击「检查更新」时通过 `?force=1` 绕过缓存）；
 - 有新版本时在标题旁展示「可更新」标签，顶部操作栏展示主按钮「升级到 {version}」与「检查更新」按钮（两个插槽共享同一份检查状态，避免重复请求）；
 - 点击「升级到 {version}」弹出原生 `Modal` 对话框展示版本对比、仓库与 commit 链接、提交时间及最新提交摘要，确认后调用 DSH 插件管理器的 `updateBundle`；按 `result.application` 在弹窗内区分热重载成功、`restart-required` 警告与失败诊断（失败时提供重试按钮并由管理器回滚），并在缺少 `Modal`/`Tag`/`StateDot` 原语或 `remote.pluginManager` 的旧宿主上安全降级；
+- 若磁盘上已装到 main 的版本、而运行中的宿主尚未重启（版本比较没有可装的更新），卡片会展示「已安装 x，重启 DSH 后生效」而不是给出会失败的升级按钮；
 - 检查不读取任何凭据；首次安装包含此入口的版本仍需手动安装一次。
 
 更新检查需要访问 `api.github.com`；未认证 API 有速率限制，插件会缓存检查结果。

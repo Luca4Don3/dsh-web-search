@@ -757,9 +757,13 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 								}
 								if (rejectUnauthorized(request, response, head)) return;
 								const info = await updateChecker.check({ force: forceRefreshRequested(request.url) });
+								// installed 取磁盘上安装包的版本：手动替换安装包后、宿主尚未重启时也能如实报告。
+								// running 只在二者不一致时返回，界面据此提示「重启 DSH 后生效」。
+								const onDiskVersion = currentPluginVersion() ?? pluginVersion;
 								writeJson(response, 200, {
 									...info,
-									...(pluginVersion === undefined ? {} : { installed: pluginVersion }),
+									...(onDiskVersion === undefined ? {} : { installed: onDiskVersion }),
+									...(pluginVersion === undefined || pluginVersion === onDiskVersion ? {} : { running: pluginVersion }),
 								}, { head });
 							} catch (error) {
 								const message = error instanceof Error ? error.message.slice(0, 300) : "GitHub 检查失败";
