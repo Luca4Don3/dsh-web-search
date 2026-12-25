@@ -1,6 +1,10 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.26-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.27-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+
+> 本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
+>
+> 本仓库**没有发布 npm 包**；npm 上同名的 `dsh-web-search` 属于另一个独立项目，安装请认准 `github:Luca4Don3/dsh-web-search`。
 
 同时兼容 **DSH** 与 **Pi** 的网页搜索 / 网页抓取插件，一个仓库、一份内核、两套宿主适配。
 
@@ -30,6 +34,16 @@ src/
 内核不 import 任何宿主 API，因此两个宿主共用同一套路由、额度、冷却与脱敏行为，也可以离线测试。
 
 ## 安装
+
+### 从插件市场或 GitHub 源码安装（推荐）
+
+```bash
+dsh plugin --profile web add github:Luca4Don3/dsh-web-search
+```
+
+安装器会拉取本仓库 `main`，由 pnpm 装好运行依赖，并启用 `free-first`（搜索）与 `local-first`（抓取）两个提供方。本仓库没有发布 npm 包，不要执行 `dsh plugin --profile web add dsh-web-search`——npm 上的 `dsh-web-search` 是另一个项目。
+
+### 从本地检出目录安装
 
 从本地检出目录安装到 DSH 或 Pi 前，先用 Node.js 24 或更新版本准备运行依赖。
 
