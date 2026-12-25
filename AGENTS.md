@@ -12,3 +12,10 @@
 - 不强制推送，不自动发布到 npm。敏感信息与用户配置不进入仓库。
 - 临时资料、测试状态、日志、备份、打包产物和隔离环境都放项目 `.temp/`；不得为了审计通过删除、改名或隐藏证据。
 - 无用户确认不得删除未知文件、覆盖用户状态、修改既有权限或服务。
+
+## 版本与升级纪律
+
+- **发布包内容变化必须升版本**：插件详情页的升级入口只比较 SemVer（`compareVersions(latest.version, installed) > 0`），版本号相同的内容变更不会触发更新提示。凡进入发布包的内容（`package.json#files`：`lib/`、`src/`、`client/`、`cordis.patch.yml`、`README.md`、`LICENSE`、`NOTICE.md`、`assets/`、`locale/`）发生实质变化——功能、修复、许可、面向用户的说明——都必须同时提升 `version`；只有纯错别字或注释类编辑可以不升版。不进入发布包的仓库内文件（本文件、`tests/`、`.github/`、开发脚本）的改动不需要为此单独发版。
+- **版本提升的完整动作**：`package.json` 与 `package-lock.json`（两处 `version`）→ 两处 UA 常量（`src/search/engine.ts`、`src/fetch/transport/http-client.ts`）→ `npm run build` 重建 `lib/` → `node scripts/sync-badges.mjs .` 同步徽章；推送前跑 `npm run check`、`test:dsh`、`test:pi`、`check:artifacts`、`npm pack --dry-run`。
+- **已安装副本只走应用内升级**：优先用插件详情页的「升级到 x」（`pluginManager.updateBundle`，会热重载或返回 `restart-required`）。不要在 DSH 运行中直接替换 profile 的 `node_modules`：手动替换后磁盘版本会领先运行版本，管理器会以 “x is not a version newer than the installed x” 拒绝同版本安装，界面也会按运行版本给出无效的升级按钮（0.11.25 的失败即由此产生）。确实要手动安装（`link:` 或隔离验证）时，装完立即重启宿主，不要再用界面升级同一版本。
+- **发布后按矩阵补宿主声明**：`.github/workflows/host-matrix.yml` 会在最新 DSH 发布未被 `engines.dsh` 覆盖时失败；按它提示补逐版本核对与声明，不靠「没有报错」推断兼容。
