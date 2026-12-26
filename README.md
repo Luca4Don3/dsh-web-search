@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.27-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.28-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 > 本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
 >
@@ -68,7 +68,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 ### GitHub 热更新
 
-在 `0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.4.0-alpha.1` 上，profile 启用 HMR 时，打开 dsh-web-search 的插件详情页，顶部操作栏（`plugins.detail.actions`）与标题旁（`plugins.detail.badge`）提供对齐 DSH 原生 npm 更新样式的 GitHub 更新入口：
+在 `0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1` 与 `0.4.0-alpha.2` 上，profile 启用 HMR 时，打开 dsh-web-search 的插件详情页，顶部操作栏（`plugins.detail.actions`）与标题旁（`plugins.detail.badge`）提供对齐 DSH 原生 npm 更新样式的 GitHub 更新入口：
 
 - 只读检查公开仓库 `Luca4Don3/dsh-web-search` 的 `main` 最新 commit 与该 commit 的 `package.json`（带同源校验与 5 分钟缓存，手动点击「检查更新」时通过 `?force=1` 绕过缓存）；
 - 有新版本时在标题旁展示「可更新」标签，顶部操作栏展示主按钮「升级到 {version}」与「检查更新」按钮（两个插槽共享同一份检查状态，避免重复请求）；
@@ -78,9 +78,9 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 更新检查需要访问 `api.github.com`；未认证 API 有速率限制，插件会缓存检查结果。
 
-顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举十三个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1`、0.3.0 RC 线 `0.3.0-rc.1`／`0.3.0-rc.2`／`0.3.0-rc.3`／`0.3.0-rc.4`／`0.3.0-rc.5` 与 `0.4.0-alpha.1`（npm `latest` 为 `0.3.0-rc.4`、`next` 为 `0.3.0-rc.5`、`alpha` 为 `0.4.0-alpha.1`）。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4 || 4.2.2-alpha.3` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，`0.3.0-rc.1` 起使用的稳定版 `4.2.0`（`0.3.0-rc.3` 起为 `4.2.1`），以及 `0.4.0-alpha.1` 的 `4.2.2-alpha.3`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id；`description` 覆盖 DSH 界面支持的 8 种语言。开发锁文件固定 RC5 测试基线。
+顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举十四个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1`、0.3.0 RC 线 `0.3.0-rc.1`／`0.3.0-rc.2`／`0.3.0-rc.3`／`0.3.0-rc.4`／`0.3.0-rc.5` 与 `0.4.0-alpha.1`／`0.4.0-alpha.2`（npm `latest` 为 `0.3.0-rc.4`、`next` 为 `0.3.0-rc.5`、`alpha` 为 `0.4.0-alpha.2`）。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4 || 4.2.2-alpha.3 || 4.2.2-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，`0.3.0-rc.1` 起使用的稳定版 `4.2.0`（`0.3.0-rc.3` 起为 `4.2.1`），以及 `0.4.0-alpha.1` 的 `4.2.2-alpha.3` 与 `0.4.0-alpha.2` 的 `4.2.2-alpha.4`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id；`description` 覆盖 DSH 界面支持的 8 种语言。开发锁文件固定 RC5 测试基线。
 
-声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5`；`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.4.0-alpha.1` 各跑过一次完整的宿主契约矩阵。契约列记录当时跑完的用例数：2026-12-24 起矩阵从 10 条扩到 12 条（新增真实 `webServer` 路由契约与客户端 `inject` 键名检查），并对每个宿主额外跑一遍提供方类型契约；`12/12` 指该代次在新矩阵下的结果。
+声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5`；`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1` 与 `0.4.0-alpha.2` 各跑过一次完整的宿主契约矩阵。契约列记录当时跑完的用例数：2026-12-24 起矩阵从 10 条扩到 12 条（新增真实 `webServer` 路由契约与客户端 `inject` 键名检查），并对每个宿主额外跑一遍提供方类型契约；`12/12` 指该代次在新矩阵下的结果。
 
 | 宿主版本 | 该版本带来的变化 | 对本插件的影响 | 契约 |
 |---|---|---|---|
@@ -97,6 +97,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 | `0.3.0-rc.4` | 各 `dsh-*` 包升到 rc.4，cordis 与 schemastery 版本不变；逐文件核对相关宿主与客户端包，除 package.json 外无差异（`dsh-client-modules` 只改内嵌构建 commit） | 提供方类型声明与 rc.3 **逐字相同**；本插件使用的 credentials、`slots`、locale、configForms 与 module loader 契约未变 | 12/12 + 类型契约 |
 | `0.3.0-rc.5` | `dsh-web` 的 `WebError` 基类改从 `dsh-error` 导入（此前经 `dsh-llm`）；cordis 仍为 `4.2.1`、`schemastery` 仍为 `3.20.1`，各 `dsh-*` 包升到 rc.5 | 提供方类型声明与 rc.4 **逐字相同**；`dsh-client-ui-plugin-manager`、`dsh-api-remotes`、`dsh-client-ui-primitives`、`dsh-client-locale`、`dsh-client-ui-slots`、`dsh-package-manifest` 与 `dsh-host-webserver` 除 package.json 外无差异 | 12/12 + 类型契约 |
 | `0.4.0-alpha.1` | `cordis` 升到 `4.2.2-alpha.3`、`schemastery` 升到 `3.20.2-alpha.3`；Cordis 关联服务键名改用 `:`（旧 `.` 由运行时归一化）；`ctx.on()`／`ctx.once()` 第三参数改为 `EventOptions` 对象；插件管理器新增 `plugins.bundle.settings` 插槽与「已安装」工作区；工作区 UI 与存储域改为按环境、按 id 记录 | 提供方类型声明与 rc.5 **逐字相同**；本插件使用的 `plugins.bundle.config`／`plugins.detail.actions`／`plugins.detail.badge` 插槽与 `PluginsSubject`、credentials 与 pluginManager remote、`SettingsSecretField`／`Switch`／`Button`／`Modal`／`Tag`／`StateDot`、configForms 与 `webServer.register` 契约均未变；插件不使用 `ctx.on`／`ctx.once` 与工作区接口；客户端 `inject` 仍用 `.` 写法，`4.2.2-alpha.3` 的归一化兼容让 `remote.credentials` 照旧生效（已实测），该兼容移除前需迁移到 `:` | 12/12 + 类型契约 |
+| `0.4.0-alpha.2` | `cordis` 升到 `4.2.2-alpha.4`、`schemastery` 升到 `3.20.2-alpha.4`；`dsh-client-ui-input-trigger` 更名为 `dsh-client-input-trigger`；`dsh-web` 的 `types.ts` 与 `dsh-package-manifest`、`dsh-host-webserver`、`dsh-client-ui-slots`、`dsh-client-ui-settings`、`dsh-error` 相对 alpha.1 只差 `.d.ts` 的引号风格 | 提供方类型声明与 alpha.1 **逐字相同**；本插件使用的 `plugins.bundle.config`／`plugins.detail.section` 插槽与 `PluginsSubject`、credentials 与 pluginManager remote、`SettingsSecretField`／`Switch`／`Button`、configForms、`webServer.register` 与 client loader 契约均未变；重命名的 input-trigger 包本插件不使用 | 12/12 + 类型契约 |
 
 矩阵本身也被验证：`npm run test:hosts` 对每个宿主跑三组契约——提供方接口（10 条）、真实 `dsh-host-webserver` 上的路由注册与默认 `auth` 行为（预算可进程内读取、handler 路由在没有认证决策时返回 503 而不是 404、未注册路径 404、三条路径不可重复注册），以及客户端 `inject` 的关联服务键名（`. → :` 归一化是否还在）；再用该宿主的 `dsh-web` 类型做一次 `tsc` 契约检查。宿主树里没有官方 WebServer 时路由契约自动跳过（锁定的开发基线就是这种情况）。
 
