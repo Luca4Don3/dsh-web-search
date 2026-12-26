@@ -4,11 +4,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { satisfies } from "./semver-range.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const cache = join(root, ".temp", "npm-cache");
-const declared = new Set(pkg.engines.dsh.split("||").map((version) => version.trim()).filter(Boolean));
+const declaredRange = pkg.engines.dsh;
 const channels = ["latest", "next", "alpha"];
 const packages = ["dsh-web", "dsh-tool-web", "dsh-llm", "dsh-system-prompt", "dsh-tools", "dsh-host-webserver"];
 
@@ -42,9 +43,9 @@ for (const version of versions) {
 const child = spawnSync(process.execPath, [join(root, "scripts", "test-dsh-hosts.mjs"), ...modules], { stdio: "inherit" });
 assert.equal(child.status, 0, "最新发布通道的宿主契约失败，见各版本 test.log");
 
-const uncovered = versions.filter((version) => !declared.has(version));
+const uncovered = versions.filter((version) => !satisfies(version, declaredRange));
 for (const version of uncovered) {
-	console.error(`::error title=engines.dsh 未覆盖::最新发布 ${version} 不在 engines.dsh 中，需要发布适配版本`);
+	console.error(`::error title=engines.dsh 未覆盖::最新发布 ${version} 不被 engines.dsh 的版本范围接受，需要发布适配版本`);
 }
 assert.deepEqual(uncovered, [], `engines.dsh 未覆盖最新发布：${uncovered.join(", ")}`);
 console.log(`\nengines.dsh 已覆盖最新发布：${versions.join(", ")}`);

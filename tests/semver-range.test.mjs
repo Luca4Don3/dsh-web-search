@@ -1,0 +1,40 @@
+/** engines.dsh 的范围匹配：精确版本 + caret（含 0.x 与预发布规则）。 */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { compareVersions, parseVersion, satisfies } from "../scripts/semver-range.mjs";
+
+const RANGE = "0.3.0-rc.5 || ^0.3.0-rc.5 || 0.4.0-alpha.1 || ^0.4.0-alpha.2";
+
+test("精确版本只匹配自身", () => {
+	assert.equal(satisfies("0.3.0-rc.5", RANGE), true);
+	assert.equal(satisfies("0.4.0-alpha.1", RANGE), true);
+	assert.equal(satisfies("0.3.0-rc.4", RANGE), false);
+});
+
+test("^0.4.0-alpha.2 覆盖后续 RC、正式版与 0.4.x", () => {
+	for (const version of ["0.4.0-alpha.2", "0.4.0-alpha.3", "0.4.0-beta.1", "0.4.0-rc.1", "0.4.0-rc.9", "0.4.0", "0.4.1", "0.4.9"]) {
+		assert.equal(satisfies(version, RANGE), true, version);
+	}
+	for (const version of ["0.5.0", "0.4.0-rc.1+build.7"]) {
+		// 构建元数据被忽略，所以 0.4.0-rc.1+build.7 仍然匹配。
+		assert.equal(satisfies(version, RANGE), version === "0.4.0-rc.1+build.7");
+	}
+});
+
+test("^0.3.0-rc.5 覆盖 0.3.0 的后续预发布与正式版", () => {
+	for (const version of ["0.3.0-rc.5", "0.3.0-rc.6", "0.3.0", "0.3.7"]) assert.equal(satisfies(version, RANGE), true, version);
+	assert.equal(satisfies("0.4.0-rc.1", "^0.3.0-rc.5"), false);
+	assert.equal(satisfies("0.2.2-rc.5", RANGE), false);
+});
+
+test("预发布不跨核心三段匹配", () => {
+	assert.equal(satisfies("0.4.1-rc.1", "^0.4.0-alpha.2"), false);
+	assert.equal(satisfies("0.4.0-rc.1", "^0.4.0"), false);
+	assert.equal(satisfies("0.4.0", "^0.4.0"), true);
+});
+
+test("compareVersions 与 parseVersion 保持 SemVer 语义", () => {
+	assert.equal(compareVersions("0.4.0-rc.10", "0.4.0-rc.2"), 1);
+	assert.equal(compareVersions("0.4.0", "0.4.0-rc.1"), 1);
+	assert.deepEqual(parseVersion("0.4.0-rc.1+build.9"), { core: [0, 4, 0], pre: ["rc", "1"] });
+});
