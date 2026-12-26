@@ -27,10 +27,19 @@ test("^0.3.0-rc.5 覆盖 0.3.0 的后续预发布与正式版", () => {
 	assert.equal(satisfies("0.2.2-rc.5", RANGE), false);
 });
 
-test("预发布不跨核心三段匹配", () => {
-	assert.equal(satisfies("0.4.1-rc.1", "^0.4.0-alpha.2"), false);
+test("预发布按宿主 includePrerelease 语义参与匹配", () => {
+	assert.equal(satisfies("0.4.1-rc.1", "^0.4.0-alpha.2"), true);
+	assert.equal(satisfies("0.4.9-rc.1", "^0.4.0-alpha.2"), true);
 	assert.equal(satisfies("0.4.0-rc.1", "^0.4.0"), false);
+	assert.equal(satisfies("0.4.1-rc.1", "^0.4.0"), true);
 	assert.equal(satisfies("0.4.0", "^0.4.0"), true);
+});
+
+test("caret 上界排除下一版本线的预发布", () => {
+	assert.equal(satisfies("0.5.0-alpha.1", "^0.4.0-alpha.2"), false);
+	assert.equal(satisfies("0.5.0-rc.1", "^0.4.0-alpha.2"), false);
+	assert.equal(satisfies("0.5.0", "^0.4.0-alpha.2"), false);
+	assert.equal(satisfies("0.4.0-alpha.1", "^0.3.0-rc.5"), false);
 });
 
 test("compareVersions 与 parseVersion 保持 SemVer 语义", () => {

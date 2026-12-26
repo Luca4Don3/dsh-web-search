@@ -5,7 +5,7 @@ on:
   schedule:
     # 每周一 02:00 UTC（Asia/Shanghai 10:00）：检查 latest／next／alpha 三个通道，
     # 新版本被拒装或提供方契约变化都会在这里先暴露，而不是等用户升级后才发现。
-    - cron: "0 2 * * 1"
+    - cron: "0 2 * * *"
 
 permissions:
   contents: read

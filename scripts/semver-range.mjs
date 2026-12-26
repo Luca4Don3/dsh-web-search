@@ -45,13 +45,11 @@ function matches(versionText, entry) {
 	if (!entry.startsWith("^")) return entry === versionText;
 	const base = parseVersion(entry.slice(1));
 	if (base.core.length !== 3 || base.core.some((part) => !Number.isFinite(part))) return false;
-	// 预发布版本只匹配「同一核心三段且比较器自身带预发布」的 caret 范围（node-semver 的预发布规则）。
-	if (version.pre !== undefined) {
-		if (base.pre === undefined) return false;
-		if (base.core[0] !== version.core[0] || base.core[1] !== version.core[1] || base.core[2] !== version.core[2]) return false;
-	}
+	// 与宿主一致：host 用 semver.satisfies(..., { includePrerelease: true })，所以预发布
+	// 只要落在区间内就参与匹配；caret 上界取下一个版本线的 -0，从而排除该线的预发布。
 	if (compareParsed(version, base) < 0) return false;
-	const upper = base.core[0] > 0 ? { core: [base.core[0] + 1, 0, 0], pre: undefined } : { core: [0, base.core[1] + 1, 0], pre: undefined };
+	const upperCore = base.core[0] > 0 ? [base.core[0] + 1, 0, 0] : [0, base.core[1] + 1, 0];
+	const upper = { core: upperCore, pre: ["0"] };
 	return compareParsed(version, upper) < 0;
 }
 

@@ -1,6 +1,6 @@
 # dsh-web-search
 
-[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.29-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
+[![CI](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Luca4Don3/dsh-web-search/actions/workflows/ci.yml) [![version](https://img.shields.io/badge/version-0.11.30-blue)](https://github.com/Luca4Don3/dsh-web-search/releases) [![license](https://img.shields.io/badge/license-MITNC-green)](https://github.com/Luca4Don3/dsh-web-search/blob/main/LICENSE) [![node](https://img.shields.io/badge/node-%E2%89%A524-brightgreen)](https://github.com/Luca4Don3/dsh-web-search/blob/main/package.json) [![topic](https://img.shields.io/badge/topic-dsh--plugin-blueviolet)](https://github.com/topics/dsh-plugin)
 
 > 本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
 >
@@ -78,7 +78,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 更新检查需要访问 `api.github.com`；未认证 API 有速率限制，插件会缓存检查结果。
 
-顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举十四个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1`、0.3.0 RC 线 `0.3.0-rc.1`／`0.3.0-rc.2`／`0.3.0-rc.3`／`0.3.0-rc.4`／`0.3.0-rc.5` 与 `0.4.0-alpha.1`／`0.4.0-alpha.2`（npm `latest` 为 `0.3.0-rc.4`、`next` 为 `0.3.0-rc.5`、`alpha` 为 `0.4.0-alpha.2`）。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装；另给 0.3／0.4 线各加一条向前范围：`^0.3.0-rc.5` 放行 0.3.0 的后续预发布与正式版，`^0.4.0-alpha.2` 放行 0.4.0 的后续 RC、0.4.0 正式版与 0.4.x 正式版，后续 RC 不必每次等插件发版；范围内的版本仍由定时宿主矩阵（alpha／next 通道）持续验证，契约一旦变化会在矩阵中失败并进入适配。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4 || 4.2.2-alpha.3 || 4.2.2-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，`0.3.0-rc.1` 起使用的稳定版 `4.2.0`（`0.3.0-rc.3` 起为 `4.2.1`），以及 `0.4.0-alpha.1` 的 `4.2.2-alpha.3` 与 `0.4.0-alpha.2` 的 `4.2.2-alpha.4`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id；`description` 覆盖 DSH 界面支持的 8 种语言。开发锁文件固定 RC5 测试基线。
+顶层 `engines.dsh` 与 `@deepseek-ai/dsh-web` peer 逐版本枚举十四个宿主版本：RC 线 `0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1`、0.3.0 RC 线 `0.3.0-rc.1`／`0.3.0-rc.2`／`0.3.0-rc.3`／`0.3.0-rc.4`／`0.3.0-rc.5` 与 `0.4.0-alpha.1`／`0.4.0-alpha.2`（npm `latest` 为 `0.3.0-rc.4`、`next` 为 `0.3.0-rc.5`、`alpha` 为 `0.4.0-alpha.2`）。DSH 安装器按该列表检查当前版本，未列出的版本会被拒绝安装；另给 0.3／0.4 线各加一条向前范围：`^0.3.0-rc.5` 放行 0.3.0 的后续预发布与正式版，`^0.4.0-alpha.2` 放行 0.4.0 的后续 RC、0.4.0 正式版与 0.4.x 正式版（宿主按 `semver.satisfies(…, { includePrerelease: true })` 判定，同线后续的预发布也参与匹配），后续 RC 不必每次等插件发版；范围内的版本仍由定时宿主矩阵（alpha／next 通道）持续验证，契约一旦变化会在矩阵中失败并进入适配。Cordis peer `^4.0.5 || 4.2.0-alpha.1 || 4.2.0-alpha.4 || 4.2.2-alpha.3 || 4.2.2-alpha.4` 覆盖 RC 宿主的 `4.1.0`、alpha 宿主的 `4.2.0-alpha.1`／`4.2.0-alpha.4`，`0.3.0-rc.1` 起使用的稳定版 `4.2.0`（`0.3.0-rc.3` 起为 `4.2.1`），以及 `0.4.0-alpha.1` 的 `4.2.2-alpha.3` 与 `0.4.0-alpha.2` 的 `4.2.2-alpha.4`。运行时通过宿主注册搜索和抓取提供方，缺少必要接口时报告 `WEB_SEARCH_UNSUPPORTED_HOST`。两个提供方都带可选的 `title` 与 `description`：宿主 `0.2.2-rc.5` 起的选择器会展示它们，更早的版本忽略这两个字段、退回显示 id；`description` 覆盖 DSH 界面支持的 8 种语言。开发锁文件固定 RC5 测试基线。
 
 声明哪些版本，取决于**逐版本核对到的特性差异**，而不是版本号的远近；已核对过的精确版本逐条枚举，0.3／0.4 线的后续 RC 与正式版用 caret 范围放行。下表覆盖当前声明的全部宿主版本：RC 线五版共享同一份提供方契约，复验落在 `0.2.2-rc.5`；`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1` 与 `0.4.0-alpha.2` 各跑过一次完整的宿主契约矩阵。契约列记录当时跑完的用例数：2026-12-24 起矩阵从 10 条扩到 12 条（新增真实 `webServer` 路由契约与客户端 `inject` 键名检查），并对每个宿主额外跑一遍提供方类型契约；`12/12` 指该代次在新矩阵下的结果。
 
@@ -101,7 +101,7 @@ dsh plugin --profile my-profile add "link:$PWD"
 
 矩阵本身也被验证：`npm run test:hosts` 对每个宿主跑三组契约——提供方接口（10 条）、真实 `dsh-host-webserver` 上的路由注册与默认 `auth` 行为（预算可进程内读取、handler 路由在没有认证决策时返回 503 而不是 404、未注册路径 404、三条路径不可重复注册），以及客户端 `inject` 的关联服务键名（`. → :` 归一化是否还在）；再用该宿主的 `dsh-web` 类型做一次 `tsc` 契约检查。宿主树里没有官方 WebServer 时路由契约自动跳过（锁定的开发基线就是这种情况）。
 
-`.github/workflows/host-matrix.yml` 每周一 UTC 02:00（Asia/Shanghai 10:00）解析 `latest`／`next`／`alpha` 三个通道、安装隔离宿主重跑矩阵，并在最新发布版本不在 `engines.dsh` 里时明确失败——这就是「逐版本枚举」的维护代价的告警线，避免新版本静默被拒装。
+`.github/workflows/host-matrix.yml` 每天 UTC 02:00（Asia/Shanghai 10:00）解析 `latest`／`next`／`alpha` 三个通道、安装隔离宿主重跑矩阵；最新发布不被 `engines.dsh`（含向前范围）接受时明确失败。范围放行让新 RC 无需逐版发插件即可安装，这条每日矩阵就是它的安全网：契约一旦变化，最迟一天内会暴露并进入适配。
 
 2026-12-24 另做了一次**隔离安装真机验证**：在临时 `DSH_HOME` 里安装 `@deepseek-ai/dsh@0.4.0-alpha.1`，用 `link:` 装入本仓库后启动 `dsh web`——宿主接受该版本，bundle 补丁把 `web` 行切到 `free-first`／`local-first`，`/web-search/exa-budget` 与 `/web-search/github-update` 正常响应，插件详情页的「设置（Exa 搜索）」与「概述 → GitHub 版本」区块在真实浏览器里渲染，后者显示「已是最新 · 与 GitHub main 同步」。本节结论均来自这次实测；截图等证据留在项目的 `.temp/`，不随包发布。
 
