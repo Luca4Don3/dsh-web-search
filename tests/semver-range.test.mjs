@@ -1,5 +1,6 @@
 /** engines.dsh 的范围匹配：精确版本 + caret（含 0.x 与预发布规则）。 */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { compareVersions, parseVersion, satisfies } from "../scripts/semver-range.mjs";
 
@@ -46,4 +47,16 @@ test("compareVersions 与 parseVersion 保持 SemVer 语义", () => {
 	assert.equal(compareVersions("0.4.0-rc.10", "0.4.0-rc.2"), 1);
 	assert.equal(compareVersions("0.4.0", "0.4.0-rc.1"), 1);
 	assert.deepEqual(parseVersion("0.4.0-rc.1+build.9"), { core: [0, 4, 0], pre: ["rc", "1"] });
+});
+
+test("engines.dsh 的每条声明都是受支持的形式", () => {
+	const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+	const supported = /^(?:\^)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
+	const entries = pkg.engines.dsh.split("||").map((entry) => entry.trim()).filter(Boolean);
+	assert.ok(entries.length > 0);
+	for (const entry of entries) {
+		assert.match(entry, supported, `不支持的声明形式：${entry}`);
+		const base = entry.replace(/^\^/u, "");
+		assert.equal(satisfies(base, entry), true, `${entry} 应接受自身基线 ${base}`);
+	}
 });
