@@ -20,6 +20,18 @@ export declare const WebFetchParams: Type.TObject<{
     mode: Type.TOptional<Type.TUnion<Type.TLiteral<"auto" | "text" | "article">[]>>;
     maxChars: Type.TOptional<Type.TInteger>;
 }>;
+/** `web_fetch` 的结构化输出 Schema（Pi 1.9+ Codemode 与 `pi.getAllTools()` 契约）。 */
+export declare const WebFetchOutputSchema: Type.TObject<{
+    requestedUrl: Type.TString;
+    finalUrl: Type.TString;
+    contentType: Type.TString;
+    statusCode: Type.TInteger;
+    redirectCount: Type.TInteger;
+    title: Type.TOptional<Type.TString>;
+    markdown: Type.TString;
+    extractedChars: Type.TInteger;
+    truncated: Type.TBoolean;
+}>;
 export type WebFetchDetails = FetchDetails;
 export type { WebFetchConfig, FetchErrorKind, FetchMode };
 /** 抓取与提取的依赖；默认走真实实现，测试可整体注入。 */

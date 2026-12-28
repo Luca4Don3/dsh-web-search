@@ -5,6 +5,8 @@ export declare class MaskedInput implements Component, Focusable {
     private readonly done;
     private readonly requestRender;
     focused: boolean;
+    /** 聚焦时独占全屏视口按键，避免在密钥输入浮层里误滚动会话记录。 */
+    readonly capturesViewportInput = true;
     private value;
     private cursor;
     private error;

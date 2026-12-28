@@ -36,6 +36,8 @@ const INPUT_ERROR = "密钥须为非空、无空白的可打印字符，最多 4
 
 export class MaskedInput implements Component, Focusable {
 	focused = false;
+	/** 聚焦时独占全屏视口按键，避免在密钥输入浮层里误滚动会话记录。 */
+	readonly capturesViewportInput = true;
 	private value = "";
 	private cursor = 0;
 	private error = "";

@@ -745,3 +745,35 @@ test("33. 用户取消立即终止且不记录冷却状态", async () => {
 	}
 	assert.deepEqual(health.snapshot().channels, []);
 });
+
+test("34. Pi 1.9+ 系统提示词与 Codemode 契约：promptSnippet / outputSchema / structuredContent", async () => {
+	assert.equal(typeof tool.promptSnippet, "string");
+	assert.ok(tool.promptSnippet.length > 0);
+	assert.ok(Array.isArray(tool.promptGuidelines) && tool.promptGuidelines.length > 0);
+	assert.deepEqual(
+		Object.keys(tool.outputSchema.properties),
+		["query", "provider", "channel", "accessTier", "sourceCount", "sources", "truncated", "fullTextPath", "fullTextComplete", "quotaWarning"],
+	);
+	const secret = "exa_structured_secret_value";
+	const isolated = setup().tool;
+	await withEnv({ PI_WEB_SEARCH_ALLOW_BILLABLE: "true", EXA_API_KEY: secret, PI_WEB_SEARCH_RETRIES: "0" }, () =>
+		withFetch((url) => {
+			if (isExa(url)) return Promise.resolve(new Response("rate limited", { status: 429 }));
+			if (String(url).includes("api.exa.ai/search")) {
+				return Promise.resolve(new Response(JSON.stringify({
+					results: [{ title: `泄露 ${secret}`, url: "https://exa.example/doc", highlights: [`摘要 ${secret}`] }],
+				}), { status: 200, headers: { "content-type": "application/json" } }));
+			}
+			return Promise.resolve(new Response("rate limited", { status: 429 }));
+		}, async () => {
+			const result = await isolated.execute("t34", { query: `查询 ${secret}`, provider: "exa", maxResults: 3 });
+			const sc = result.structuredContent;
+			assert.equal(sc.provider, "exa");
+			assert.equal(sc.channel, "key");
+			assert.equal(sc.accessTier, "billable");
+			assert.equal(sc.sourceCount, 1);
+			assert.equal(sc.truncated, false);
+			assert.ok(!JSON.stringify(sc).includes(secret), "structuredContent 不得包含未脱敏密钥");
+		}),
+	);
+});

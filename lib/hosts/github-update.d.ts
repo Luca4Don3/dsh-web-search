@@ -6,7 +6,7 @@
  */
 export declare const GITHUB_REPOSITORY = "Luca4Don3/dsh-web-search";
 export declare const GITHUB_UPDATE_PACKAGE = "dsh-web-search";
-export type GithubUpdateErrorCode = "network" | "rate_limited" | "invalid_response" | "invalid_manifest";
+export type GithubUpdateErrorCode = "network" | "rate_limited" | "invalid_response" | "invalid_manifest" | "aborted";
 export declare class GithubUpdateError extends Error {
     readonly code: GithubUpdateErrorCode;
     constructor(message: string, code: GithubUpdateErrorCode);
@@ -29,10 +29,13 @@ export interface GithubUpdateOptions {
     readonly now?: () => number;
     readonly timeoutMs?: number;
     readonly cacheTtlMs?: number;
+    /** 宿主插件生命周期信号（如 Cordis 4.3+ 的 `ctx.fiber.signal`）：卸载时立即中止在途检查。 */
+    readonly signal?: AbortSignal;
 }
 export interface GithubUpdateChecker {
     check(options?: {
         readonly force?: boolean;
+        readonly signal?: AbortSignal;
     }): Promise<GithubUpdateInfo>;
 }
 /** 创建带短 TTL 缓存的 GitHub 更新检查器。 */

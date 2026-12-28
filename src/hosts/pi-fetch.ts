@@ -36,6 +36,19 @@ export const WebFetchParams = Type.Object({
 	),
 });
 
+/** `web_fetch` 的结构化输出 Schema（Pi 1.9+ Codemode 与 `pi.getAllTools()` 契约）。 */
+export const WebFetchOutputSchema = Type.Object({
+	requestedUrl: Type.String(),
+	finalUrl: Type.String(),
+	contentType: Type.String(),
+	statusCode: Type.Integer(),
+	redirectCount: Type.Integer({ minimum: 0 }),
+	title: Type.Optional(Type.String()),
+	markdown: Type.String(),
+	extractedChars: Type.Integer({ minimum: 0 }),
+	truncated: Type.Boolean(),
+});
+
 export type WebFetchDetails = FetchDetails;
 export type { WebFetchConfig, FetchErrorKind, FetchMode };
 
@@ -69,7 +82,12 @@ export default function piWebFetch(pi: ExtensionAPI, options: WebFetchOptions = 
 		label: "Web Fetch",
 		description:
 			"读取一个公开 URL 并返回适合模型阅读的正文。本地直接抓取优先，不执行网页脚本，不携带任何凭据；私有与内网地址一律拒绝。",
+		promptSnippet: "Fetch a public http(s) URL directly without cookies or scripts and extract readable Markdown.",
+		promptGuidelines: [
+			"Use web_fetch only for public http(s) URLs; private, loopback, and cloud-metadata addresses are blocked.",
+		],
 		parameters: WebFetchParams,
+		outputSchema: WebFetchOutputSchema,
 		annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 		async execute(_toolCallId, params, signal) {
 			const startedAt = Date.now();
@@ -91,6 +109,17 @@ export default function piWebFetch(pi: ExtensionAPI, options: WebFetchOptions = 
 			}, signal);
 			return {
 				content: [{ type: "text", text: outcome.markdown }],
+				structuredContent: {
+					requestedUrl: outcome.requestedUrl,
+					finalUrl: outcome.finalUrl,
+					contentType: outcome.contentType,
+					statusCode: outcome.statusCode,
+					redirectCount: outcome.redirectCount,
+					...(outcome.title === undefined ? {} : { title: outcome.title }),
+					markdown: outcome.markdown,
+					extractedChars: outcome.extractedChars,
+					truncated: outcome.truncated,
+				},
 				details: {
 					requestedUrl: outcome.requestedUrl,
 					finalUrl: outcome.finalUrl,

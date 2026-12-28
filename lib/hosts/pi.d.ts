@@ -1,10 +1,29 @@
 import { type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { type SecretStore } from "../auth/credentials.js";
 import type { ChannelHealth } from "../search/channel-health.js";
 import { createQuotaManager } from "../quota/core.js";
 import { getProviderMetadata } from "../search/registry.js";
 import type { SearchSource as WebSource } from "../search/contracts.js";
 export type { WebSource };
+/** `web_search` 的结构化输出 Schema（Pi 1.9+ Codemode 与 `pi.getAllTools()` 契约）。 */
+export declare const WebSearchOutputSchema: Type.TObject<{
+    query: Type.TString;
+    provider: Type.TString;
+    channel: Type.TUnion<[Type.TLiteral<"free">, Type.TLiteral<"key">]>;
+    accessTier: Type.TUnion<[Type.TLiteral<"anonymous">, Type.TLiteral<"billable">]>;
+    sourceCount: Type.TInteger;
+    sources: Type.TArray<Type.TObject<{
+        url: Type.TString;
+        title: Type.TOptional<Type.TString>;
+        snippet: Type.TOptional<Type.TString>;
+        publishedAt: Type.TOptional<Type.TString>;
+    }>>;
+    truncated: Type.TBoolean;
+    fullTextPath: Type.TOptional<Type.TString>;
+    fullTextComplete: Type.TOptional<Type.TBoolean>;
+    quotaWarning: Type.TOptional<Type.TString>;
+}>;
 /** Pi 端的默认状态目录：`$PI_AGENT_DIR/config/web-search`。 */
 export declare function piStateDirectory(): string;
 /** 扩展的可注入选项（测试用）。 */

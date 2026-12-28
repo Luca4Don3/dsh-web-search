@@ -51,6 +51,27 @@ function initialAllowBillable(env: Readonly<Record<string, string | undefined>>)
   }
 }
 
+/** `web_search` 的结构化输出 Schema（Pi 1.9+ Codemode 与 `pi.getAllTools()` 契约）。 */
+export const WebSearchOutputSchema = Type.Object({
+	query: Type.String(),
+	provider: Type.String(),
+	channel: Type.Union([Type.Literal("free"), Type.Literal("key")]),
+	accessTier: Type.Union([Type.Literal("anonymous"), Type.Literal("billable")]),
+	sourceCount: Type.Integer({ minimum: 0 }),
+	sources: Type.Array(
+		Type.Object({
+			url: Type.String(),
+			title: Type.Optional(Type.String()),
+			snippet: Type.Optional(Type.String()),
+			publishedAt: Type.Optional(Type.String()),
+		}),
+	),
+	truncated: Type.Boolean(),
+	fullTextPath: Type.Optional(Type.String()),
+	fullTextComplete: Type.Optional(Type.Boolean()),
+	quotaWarning: Type.Optional(Type.String()),
+});
+
 /** 注册期构建工具参数表，读取当下环境变量而非冻结在模块加载时刻。 */
 function createWebSearchParams(env: Readonly<Record<string, string | undefined>> = process.env) {
 	return Type.Object({
@@ -149,7 +170,13 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 		label: "Web Search",
 		description:
 			"先尝试匿名搜索；所有已配置 API Key 均按可能计费处理，额度预检不代表免费。只有显式授权后才使用 Key 通道；返回可引用来源。",
+		promptSnippet: "Search the web anonymously first (Exa/Parallel/Tavily/Firecrawl/TinyFish/SearXNG) and return citeable sources.",
+		promptGuidelines: [
+			"Describe the page or facts you want in natural language; use site: or -site: to scope domains when helpful.",
+			"Prefer web_search for discovery, then web_fetch when you need the full text of a specific public URL.",
+		],
 		parameters: createWebSearchParams(),
+		outputSchema: WebSearchOutputSchema,
 		annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 		async execute(_toolCallId, params, signal) {
 			// 执行全部委托给宿主无关内核；本层只保留 Pi 特有的三件事：
@@ -273,8 +300,20 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 						MAX_FAILURE_SUMMARY_CHARS,
 					)
 					: undefined;
+				const quotaWarning = outcome.warnings.length > 0 ? quotaWarningText(outcome.warnings) : undefined;
 				return {
 					content: [{ type: "text" as const, text: rendered }],
+					structuredContent: {
+						query: safeQuery,
+						provider: outcome.backend,
+						channel: outcome.channel,
+						accessTier: outcome.accessTier,
+						sourceCount: sources.length,
+						sources,
+						truncated,
+						...(outcome.spillPath === undefined ? {} : { fullTextPath: outcome.spillPath, fullTextComplete: outcome.spillComplete === true }),
+						...(quotaWarning === undefined ? {} : { quotaWarning }),
+					},
 					details: {
 						provider: outcome.backend,
 						channel: outcome.channel,
@@ -286,7 +325,7 @@ export default function piWebSearch(pi: ExtensionAPI, options: WebSearchOptions 
 						truncated,
 						attemptCount: outcome.attempts,
 						quotaPersistence: outcome.quotaPersistence,
-						...(outcome.warnings.length > 0 ? { quotaWarning: quotaWarningText(outcome.warnings) } : {}),
+						...(quotaWarning === undefined ? {} : { quotaWarning }),
 						...(fallbackReason === undefined ? {} : { fallbackReason }),
 						...(outcome.spillPath === undefined ? {} : { fullTextPath: outcome.spillPath, fullTextComplete: outcome.spillComplete === true }),
 						...(outcome.spillFailed === true ? { fullTextWarning: "正文已截断，完整正文落盘失败。" } : {}),

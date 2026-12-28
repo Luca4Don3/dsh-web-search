@@ -8,7 +8,7 @@
 export const GITHUB_REPOSITORY = "Luca4Don3/dsh-web-search";
 export const GITHUB_UPDATE_PACKAGE = "dsh-web-search";
 
-export type GithubUpdateErrorCode = "network" | "rate_limited" | "invalid_response" | "invalid_manifest";
+export type GithubUpdateErrorCode = "network" | "rate_limited" | "invalid_response" | "invalid_manifest" | "aborted";
 
 export class GithubUpdateError extends Error {
 	constructor(message: string, readonly code: GithubUpdateErrorCode) {
@@ -36,10 +36,12 @@ export interface GithubUpdateOptions {
 	readonly now?: () => number;
 	readonly timeoutMs?: number;
 	readonly cacheTtlMs?: number;
+	/** 宿主插件生命周期信号（如 Cordis 4.3+ 的 `ctx.fiber.signal`）：卸载时立即中止在途检查。 */
+	readonly signal?: AbortSignal;
 }
 
 export interface GithubUpdateChecker {
-	check(options?: { readonly force?: boolean }): Promise<GithubUpdateInfo>;
+	check(options?: { readonly force?: boolean; readonly signal?: AbortSignal }): Promise<GithubUpdateInfo>;
 }
 
 const GITHUB_API = "https://api.github.com/repos";
@@ -70,14 +72,27 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 	const now = options.now ?? Date.now;
 	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 	const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
+	const lifecycleSignal = options.signal;
 	let cached: GithubUpdateInfo | undefined;
 	let cachedAt = Number.NEGATIVE_INFINITY;
 	let inflight: Promise<GithubUpdateInfo> | undefined;
 
+	function abortedError(): GithubUpdateError {
+		return new GithubUpdateError("GitHub 检查已取消", "aborted");
+	}
+	const isAborted = (signal?: AbortSignal): boolean => signal?.aborted === true;
+
 	async function requestJson(url: string): Promise<unknown> {
+		if (isAborted(lifecycleSignal)) throw abortedError();
 		if (typeof fetchImpl !== "function") throw new GithubUpdateError("当前宿主没有可用的 fetch", "network");
 		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), timeoutMs);
+		let timedOut = false;
+		const onLifecycleAbort = (): void => controller.abort();
+		lifecycleSignal?.addEventListener("abort", onLifecycleAbort, { once: true });
+		const timer = setTimeout(() => {
+			timedOut = true;
+			controller.abort();
+		}, timeoutMs);
 		try {
 			const response = await fetchImpl(url, { headers: HEADERS, signal: controller.signal });
 			if (response.status === 403 || response.status === 429) throw new GithubUpdateError("GitHub API 限流，请稍后再试", "rate_limited");
@@ -85,10 +100,12 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 			return await response.json();
 		} catch (error) {
 			if (error instanceof GithubUpdateError) throw error;
-			const message = error instanceof Error && error.name === "AbortError" ? "GitHub 检查超时" : "无法连接 GitHub";
+			if (isAborted(lifecycleSignal)) throw abortedError();
+			const message = timedOut || (error instanceof Error && error.name === "AbortError") ? "GitHub 检查超时" : "无法连接 GitHub";
 			throw new GithubUpdateError(message, "network");
 		} finally {
 			clearTimeout(timer);
+			lifecycleSignal?.removeEventListener("abort", onLifecycleAbort);
 		}
 	}
 
@@ -135,20 +152,37 @@ export function createGithubUpdateChecker(options: GithubUpdateOptions = {}): Gi
 	}
 
 	return {
-		async check(request: { readonly force?: boolean } = {}): Promise<GithubUpdateInfo> {
+		async check(request: { readonly force?: boolean; readonly signal?: AbortSignal } = {}): Promise<GithubUpdateInfo> {
+			if (lifecycleSignal?.aborted === true || request.signal?.aborted === true) throw abortedError();
 			if (request.force !== true && cached !== undefined && cacheTtlMs > 0 && now() - cachedAt < cacheTtlMs) return cached;
-			if (inflight !== undefined) return inflight;
-			const pending = refresh().then((info) => {
-				cached = info;
-				cachedAt = now();
-				return info;
-			});
-			inflight = pending;
-			try {
-				return await pending;
-			} finally {
-				if (inflight === pending) inflight = undefined;
+			let pending = inflight;
+			if (pending === undefined) {
+				pending = refresh().then((info) => {
+					cached = info;
+					cachedAt = now();
+					return info;
+				});
+				inflight = pending;
+				void pending.finally(() => {
+					if (inflight === pending) inflight = undefined;
+				}).catch(() => undefined);
 			}
+			const callerSignal = request.signal;
+			if (callerSignal === undefined) return await pending;
+			return await new Promise<GithubUpdateInfo>((resolve, reject) => {
+				const onAbort = (): void => reject(abortedError());
+				callerSignal.addEventListener("abort", onAbort, { once: true });
+				pending.then(
+					(value) => {
+						callerSignal.removeEventListener("abort", onAbort);
+						resolve(value);
+					},
+					(error) => {
+						callerSignal.removeEventListener("abort", onAbort);
+						reject(error);
+					},
+				);
+			});
 		},
 	};
 }

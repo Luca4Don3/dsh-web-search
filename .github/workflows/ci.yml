@@ -26,7 +26,7 @@ jobs:
       # 类型检查覆盖两个宿主适配层，因此 Pi 运行时必须先于 tsc 安装。
       - name: 安装 Pi 运行时
         timeout-minutes: 5
-        run: npm install -g @earendil-works/pi-coding-agent@1.1.0
+        run: npm install -g @earendil-works/pi-coding-agent@1.12.0
       - name: 链接 Pi 运行时依赖
         run: |
           PI_PKG="$(npm root -g)/@earendil-works/pi-coding-agent"

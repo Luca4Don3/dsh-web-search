@@ -186,3 +186,28 @@ test("工具不注册任何命令，也不依赖 web-search", () => {
 	const { commands } = setup();
 	assert.deepEqual(commands, []);
 });
+
+test("Pi 1.9+ 系统提示词与 Codemode 契约：promptSnippet / outputSchema / structuredContent", async () => {
+	const { tool } = setup({
+		config: () => ({ timeoutMs: 1000, maxResponseBytes: 1024, maxChars: 500, maxRedirects: 0, remoteFallback: "off" }),
+		resolveTarget: async (rawUrl) => ({ url: new URL(rawUrl), address: "93.184.216.34", family: 4 }),
+		fetchPage: async () => ({ body: "<h1>标题</h1><p>正文</p>", contentType: "text/html; charset=utf-8", finalUrl: new URL("https://example.com/doc"), redirectCount: 0, statusCode: 200 }),
+	});
+	assert.equal(typeof tool.promptSnippet, "string");
+	assert.ok(tool.promptSnippet.length > 0);
+	assert.ok(Array.isArray(tool.promptGuidelines) && tool.promptGuidelines.length > 0);
+	assert.deepEqual(
+		Object.keys(tool.outputSchema.properties),
+		["requestedUrl", "finalUrl", "contentType", "statusCode", "redirectCount", "title", "markdown", "extractedChars", "truncated"],
+	);
+	await withEnv({}, async () => {
+		const result = await tool.execute("fetch-structured", { url: "https://example.com/doc?token=secret" });
+		assert.equal(result.structuredContent.requestedUrl, "https://example.com/doc");
+		assert.equal(result.structuredContent.finalUrl, "https://example.com/doc");
+		assert.equal(result.structuredContent.statusCode, 200);
+		assert.equal(result.structuredContent.redirectCount, 0);
+		assert.equal(result.structuredContent.markdown, result.content[0].text);
+		assert.equal(result.structuredContent.extractedChars, result.content[0].text.length);
+		assert.equal(result.structuredContent.truncated, false);
+	});
+});

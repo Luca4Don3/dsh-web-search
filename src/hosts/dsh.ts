@@ -577,7 +577,16 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 				throw new WebError("当前宿主缺少网页搜索或抓取注册接口", "WEB_SEARCH_UNSUPPORTED_HOST");
 			}
 			const stateDirectory = config.stateDirectory ?? defaultStateDirectory(dependencies.env);
-			const updateChecker = createGithubUpdateChecker();
+			// 关联 Cordis 4.3+ 的 Fiber.signal（旧版 Cordis 4.1/4.2 退回到 ctx.effect 清理），
+			// 插件卸载或热重载时立即中止在途的 GitHub 版本检查，避免悬挂到 12 秒超时。
+			const lifecycleController = new AbortController();
+			const fiberSignal = (ctx as { readonly fiber?: { readonly signal?: AbortSignal } }).fiber?.signal;
+			const onFiberAbort = (): void => lifecycleController.abort();
+			if (fiberSignal !== undefined) {
+				if (fiberSignal.aborted) lifecycleController.abort();
+				else fiberSignal.addEventListener("abort", onFiberAbort, { once: true });
+			}
+			const updateChecker = createGithubUpdateChecker({ signal: lifecycleController.signal });
 			const pluginVersion = currentPluginVersion();
 			if (typeof stateDirectory !== "string" || stateDirectory.length === 0 || !isAbsolute(stateDirectory)) {
 				throw new WebError("冷却状态目录必须为绝对路径", "WEB_SEARCH_INVALID_CONFIG");
@@ -675,6 +684,8 @@ export function createPlugin(dependencies: { fetch?: typeof globalThis.fetch; en
 			// 否则最小上下文或无 webServer 的部署会漏掉 dispose 与注销回调。
 			if (typeof ctx.effect === "function") {
 				ctx.effect(() => async () => {
+					fiberSignal?.removeEventListener("abort", onFiberAbort);
+					lifecycleController.abort();
 					unregisterSearch?.();
 					unregisterFetch?.();
 					await provider.dispose();

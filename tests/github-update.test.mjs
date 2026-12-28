@@ -68,3 +68,51 @@ test("并发检查合并为单次上游请求", async () => {
   assert.equal(a, b);
   assert.equal(calls.length, 2, "并发检查不应重复请求 GitHub API");
 });
+
+test("生命周期 signal（如 Cordis Fiber.signal）中止时会立即取消在途请求", async () => {
+  const lifecycle = new AbortController();
+  let fetchSignal;
+  const checker = createGithubUpdateChecker({
+    signal: lifecycle.signal,
+    fetch: async (_url, init) => {
+      fetchSignal = init.signal;
+      return await new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+      });
+    },
+  });
+  const pending = checker.check();
+  lifecycle.abort();
+  await assert.rejects(pending, (error) => error instanceof GithubUpdateError && error.code === "aborted");
+  assert.equal(fetchSignal.aborted, true);
+  // 生命周期已结束时，后续调用应直接拒绝且不再触发 fetch
+  let called = false;
+  const dead = createGithubUpdateChecker({
+    signal: lifecycle.signal,
+    fetch: async () => { called = true; return response({}); },
+  });
+  await assert.rejects(dead.check(), (error) => error instanceof GithubUpdateError && error.code === "aborted");
+  assert.equal(called, false);
+});
+
+test("单次调用 signal 取消仅中断该等待者，不影响共享在途请求的其他调用方", async () => {
+  const calls = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const base = fetcher(calls);
+  const checker = createGithubUpdateChecker({
+    fetch: async (url) => {
+      if (String(url).includes("/commits/main")) await gate;
+      return base(url);
+    },
+  });
+  const callerA = new AbortController();
+  const pendingA = checker.check({ signal: callerA.signal });
+  const pendingB = checker.check();
+  callerA.abort();
+  await assert.rejects(pendingA, (error) => error instanceof GithubUpdateError && error.code === "aborted");
+  release();
+  const resultB = await pendingB;
+  assert.equal(resultB.version, "0.11.18");
+  assert.equal(calls.length, 2);
+});

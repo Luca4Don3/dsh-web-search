@@ -158,3 +158,8 @@ test("生产 MaskedInput 不依赖普通 Input 或 undo", () => {
 	const source = readFileSync(new URL("../../src/hosts/pi-masked-input.ts", import.meta.url), "utf8");
 	assert.ok(!/\bnew\s+Input\b|\.undo\s*\(/u.test(source));
 });
+
+test("MaskedInput 声明 capturesViewportInput 以适配 Pi 全屏视口模式", () => {
+	const input = new MaskedInput("viewport key", () => undefined);
+	assert.equal(input.capturesViewportInput, true);
+});
