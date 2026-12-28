@@ -24,6 +24,9 @@ window.__ModuleLoader__.load({
 		const REF = "EXA_API_KEY";
 		const ENTRY = "web-search";
 		const STYLE_ID = "dsh-web-search-panel-style";
+		const UPDATE_STORAGE_KEY = "dsh-web-search:self-update";
+		const UPDATE_OVERLAY_ID = "dsh-web-search-self-update-overlay";
+		const UPDATE_MARKER_TTL_MS = 5 * 60_000;
 
 		const zh = {
 			title: "Exa 搜索",
@@ -72,9 +75,13 @@ window.__ModuleLoader__.load({
 			updateFinish: "完成",
 			updateRetry: "重试",
 			updating: "正在更新…",
-			updateBusyHint: "正在从 GitHub main 安装 {version}…",
+			updateBusyHint: "正在从 GitHub main 安装 {version}… 期间插件会短暂卸载并重装，请勿关闭或重启 DSH。",
 			upToDate: "已是最新版本",
-			updateConfirmHint: "将从 {from} 更新到 {to}（来自 GitHub main），期间插件可能短暂重载；客户端界面变化可能需要刷新页面。",
+			updateConfirmHint: "将从 {from} 更新到 {to}（来自 GitHub main）。DSH 热更新会先卸载旧版再安装新版，期间插件页会短暂刷新，请等待完成提示。",
+			updateOverlayTitle: "正在更新 dsh-web-search",
+			updateOverlayRunning: "正在从 GitHub main 安装 {version}… 期间插件会短暂从列表消失，请勿关闭或重启 DSH。",
+			updateOverlayReinstall: "重新安装 {version}",
+			updateOverlayRestoreFailed: "安装失败且自动回滚也未成功，插件当前已从配置中移除。可点击下方按钮重新安装，或手动运行 dsh plugin add。",
 			updateAppliedTitle: "已更新到 {version}",
 			updateApplied: "新版本已经开始运行。",
 			updateRestartTitle: "已更新到 {version}",
@@ -139,9 +146,13 @@ window.__ModuleLoader__.load({
 			updateFinish: "Done",
 			updateRetry: "Retry",
 			updating: "Updating…",
-			updateBusyHint: "Installing {version} from GitHub main…",
+			updateBusyHint: "Installing {version} from GitHub main… The plugin will briefly unload and reinstall; do not close or restart DSH.",
 			upToDate: "Up to date",
-			updateConfirmHint: "Will update from {from} to {to} from GitHub main. The plugin may briefly reload; client UI changes may require a page refresh.",
+			updateConfirmHint: "Will update from {from} to {to} from GitHub main. DSH HMR briefly removes the old version before installing the new one; please wait for completion.",
+			updateOverlayTitle: "Updating dsh-web-search",
+			updateOverlayRunning: "Installing {version} from GitHub main… The plugin will briefly disappear from the list; do not close or restart DSH.",
+			updateOverlayReinstall: "Reinstall {version}",
+			updateOverlayRestoreFailed: "Update failed and automatic rollback also failed; the plugin is currently removed. Click below to reinstall or run dsh plugin add.",
 			updateAppliedTitle: "Updated to {version}",
 			updateApplied: "The new version is now running.",
 			updateRestartTitle: "Updated to {version}",
@@ -742,6 +753,119 @@ window.__ModuleLoader__.load({
 				&& compareVersions(state.latest.version, state.installed) > 0;
 		}
 
+		function readSelfUpdateMarker() {
+			try {
+				if (typeof sessionStorage === "undefined") return null;
+				const raw = sessionStorage.getItem(UPDATE_STORAGE_KEY);
+				if (!raw) return null;
+				const parsed = JSON.parse(raw);
+				if (!parsed || typeof parsed !== "object" || typeof parsed.at !== "number") return null;
+				if (Date.now() - parsed.at > UPDATE_MARKER_TTL_MS) {
+					sessionStorage.removeItem(UPDATE_STORAGE_KEY);
+					return null;
+				}
+				return parsed;
+			} catch {
+				return null;
+			}
+		}
+
+		function writeSelfUpdateMarker(marker) {
+			try {
+				if (typeof sessionStorage !== "undefined") sessionStorage.setItem(UPDATE_STORAGE_KEY, JSON.stringify(marker));
+			} catch {
+				// 隐私模式或存储受限时不影响更新本身。
+			}
+		}
+
+		function clearSelfUpdateMarker() {
+			try {
+				if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(UPDATE_STORAGE_KEY);
+			} catch {
+				// ignore
+			}
+		}
+
+		function removeSelfUpdateOverlay() {
+			try {
+				if (typeof document !== "undefined") document.getElementById(UPDATE_OVERLAY_ID)?.remove();
+			} catch {
+				// ignore
+			}
+		}
+
+		/**
+		 * 挂在 document.body 上的独立更新提示浮层：DSH 0.4 HMR 升级自身时会先
+		 * removeBundle（卸载本客户端模块并触发插件页清空当前详情视图），再 installBundle。
+		 * 该浮层独立于 React/HMR 生命周期，确保卸载期间进度不消失、失败且回滚失败时仍可一键重装。
+		 */
+		function mountSelfUpdateOverlay({ title, detail, closeLabel }) {
+			if (typeof document === "undefined" || !document.body) {
+				return { set() {}, close() {} };
+			}
+			removeSelfUpdateOverlay();
+			const root = document.createElement("div");
+			root.id = UPDATE_OVERLAY_ID;
+			root.setAttribute("role", "status");
+			root.style.cssText = [
+				"position:fixed", "right:20px", "bottom:20px", "z-index:2000",
+				"width:min(380px, calc(100vw - 32px))", "padding:14px 16px",
+				"border-radius:var(--dsw-radius-lg, 12px)",
+				"background:var(--dsw-alias-bg-layer-1, #fff)",
+				"border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.28))",
+				"box-shadow:0 8px 28px rgba(0,0,0,0.18)",
+				"color:var(--dsw-alias-label-primary, #111)",
+				"font-family:\"PingFang SC\",\"MiSans\",\"Microsoft YaHei\",system-ui,-apple-system,sans-serif",
+				"display:flex", "flex-direction:column", "gap:8px",
+			].join(";");
+			const titleEl = document.createElement("div");
+			titleEl.style.cssText = "font-size:13.5px;font-weight:600;line-height:20px;";
+			titleEl.textContent = title;
+			const detailEl = document.createElement("div");
+			detailEl.style.cssText = "font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-secondary, #555);word-break:break-word;";
+			detailEl.textContent = detail;
+			const actionsEl = document.createElement("div");
+			actionsEl.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:4px;";
+			root.appendChild(titleEl);
+			root.appendChild(detailEl);
+			root.appendChild(actionsEl);
+			document.body.appendChild(root);
+
+			const makeButton = (label, primary, onClick) => {
+				const btn = document.createElement("button");
+				btn.type = "button";
+				btn.textContent = label;
+				btn.style.cssText = [
+					"height:28px", "padding:0 12px", "border-radius:6px", "font-size:12.5px",
+					"cursor:pointer", "font-family:inherit",
+					primary
+						? "border:none;background:var(--dsw-alias-state-business-primary, #3b82f6);color:#fff;"
+						: "border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.35));background:transparent;color:var(--dsw-alias-label-primary, #111);",
+				].join(";");
+				btn.addEventListener("click", onClick);
+				return btn;
+			};
+
+			return {
+				set({ tone, nextTitle, nextDetail, action, dismissible = true }) {
+					if (tone === "error") root.setAttribute("role", "alert");
+					else root.setAttribute("role", "status");
+					if (nextTitle !== undefined) titleEl.textContent = nextTitle;
+					if (nextDetail !== undefined) detailEl.textContent = nextDetail;
+					actionsEl.textContent = "";
+					if (action && typeof action.onClick === "function") {
+						actionsEl.appendChild(makeButton(action.label, true, action.onClick));
+					}
+					if (dismissible) {
+						actionsEl.appendChild(makeButton(closeLabel, false, () => root.remove()));
+					}
+				},
+				close() {
+					root.remove();
+				},
+			};
+		}
+
 		/** 跨 plugins.detail.badge 与 plugins.detail.actions 共享的 GitHub 更新状态。 */
 		function createGithubUpdateStore() {
 			let state = {
@@ -889,40 +1013,107 @@ window.__ModuleLoader__.load({
 
 			const runUpdate = async () => {
 				if (!available || updating || typeof props.applyUpdate !== "function") return;
+				const verTag = formatVersion(latest.version) ?? latest.version;
 				store.patch({ dialog: "running", error: null, outcomeTitle: null, outcomeDetail: null });
+				// 记录自更新标记并挂出独立浮层：DSH 0.4 HMR 会先 removeBundle（卸载本模块并清空详情页），
+				// 再 installBundle；标记用于新版挂载后自动导航回插件页，浮层用于在卸载间隙保持可见与兜底重装。
+				writeSelfUpdateMarker({ phase: "running", from: installed, to: latest.version, spec: latest.spec, at: Date.now() });
+				const overlay = mountSelfUpdateOverlay({
+					title: t("updateOverlayTitle"),
+					detail: t("updateOverlayRunning").replace("{version}", verTag),
+					closeLabel: t("updateClose"),
+				});
 				try {
 					const answer = await props.applyUpdate(latest.version, latest.spec);
 					if (!answer || answer.ok !== true) throw new Error(answer?.error?.message ?? "update failed");
-					// updateBundle 返回 { from, to, step, result }，application 在 result 里。
+					// updateBundle 返回 { from, to, step, result, restore? }，application 在 result 里。
 					const value = answer.value;
 					const application = value?.result?.application ?? value?.application;
 					if (application === "failed" || application === "cancelled" || application === undefined) {
 						const failure = value?.result?.error;
-						throw new Error(failure?.diagnostic ?? failure?.code ?? "update did not apply");
+						const restoreApp = value?.restore?.application;
+						const restoreFailed = value?.step === "install" && value?.restore !== undefined
+							&& restoreApp !== "applied" && restoreApp !== "restart-required";
+						throw Object.assign(
+							new Error(failure?.diagnostic ?? failure?.code ?? "update did not apply"),
+							{ restoreFailed },
+						);
 					}
-					const verTag = formatVersion(latest.version) ?? latest.version;
+					const titleText = (application === "restart-required" ? t("updateRestartTitle") : t("updateAppliedTitle")).replace("{version}", verTag);
+					const detailText = application === "applied"
+						? t("updateApplied")
+						: application === "restart-required"
+							? t("updateRestartRequired")
+							: t("updateInstalled");
+					writeSelfUpdateMarker({
+						phase: "done",
+						to: latest.version,
+						application,
+						flash: application === "restart-required" ? `${verTag} · ${detailText}` : titleText,
+						at: Date.now(),
+					});
+					overlay.set({ tone: application === "restart-required" ? "warn" : "ok", nextTitle: titleText, nextDetail: detailText });
+					if (application === "applied") setTimeout(() => overlay.close(), 3000);
+					// 立即尝试恢复详情页焦点；若旧模块已被 HMR 卸载，新版挂载时也会读 marker 补做一次。
+					try { props.openBundle?.(); } catch { /* ignore */ }
 					store.patch({
 						phase: "ready",
 						installed: latest.version,
 						dialog: "done",
 						outcomeTone: application === "restart-required" ? "warn" : "ok",
-						outcomeTitle: (application === "restart-required" ? t("updateRestartTitle") : t("updateAppliedTitle")).replace("{version}", verTag),
-						outcomeDetail: application === "applied"
-							? t("updateApplied")
-							: application === "restart-required"
-								? t("updateRestartRequired")
-								: t("updateInstalled"),
+						outcomeTitle: titleText,
+						outcomeDetail: detailText,
 					});
 				} catch (error) {
+					clearSelfUpdateMarker();
 					props.log?.("pluginManager.update failed", error);
 					// 显示宿主返回的具体原因，便于区分锁冲突、网络失败与规格拒绝。
 					const detail = typeof error?.message === "string" ? error.message.trim() : "";
+					const baseDetail = detail === "" ? t("updateFailed") : detail.slice(0, 300);
+					const restoreFailed = error?.restoreFailed === true;
+					const overlayDetail = restoreFailed ? `${t("updateOverlayRestoreFailed")}（${baseDetail}）` : baseDetail;
+					overlay.set({
+						tone: "error",
+						nextTitle: t("updateFailed"),
+						nextDetail: overlayDetail,
+						...(restoreFailed && typeof props.reinstall === "function" ? {
+							action: {
+								label: t("updateOverlayReinstall").replace("{version}", verTag),
+								onClick: () => {
+									overlay.set({
+										tone: "busy",
+										nextTitle: t("updateOverlayTitle"),
+										nextDetail: t("updateOverlayRunning").replace("{version}", verTag),
+										dismissible: false,
+									});
+									void Promise.resolve(props.reinstall(latest.spec)).then((res) => {
+										const app = res?.value?.application;
+										if (res?.ok === true && (app === "applied" || app === "restart-required")) {
+											writeSelfUpdateMarker({ phase: "done", to: latest.version, application: app, at: Date.now() });
+											overlay.set({
+												tone: app === "restart-required" ? "warn" : "ok",
+												nextTitle: (app === "restart-required" ? t("updateRestartTitle") : t("updateAppliedTitle")).replace("{version}", verTag),
+												nextDetail: app === "applied" ? t("updateApplied") : t("updateRestartRequired"),
+											});
+											if (app === "applied") setTimeout(() => overlay.close(), 3000);
+											try { props.openBundle?.(); } catch { /* ignore */ }
+										} else {
+											const errMsg = res?.value?.error?.diagnostic ?? res?.error?.message ?? t("updateFailed");
+											overlay.set({ tone: "error", nextTitle: t("updateFailed"), nextDetail: String(errMsg).slice(0, 300) });
+										}
+									}).catch((err) => {
+										overlay.set({ tone: "error", nextTitle: t("updateFailed"), nextDetail: String(err?.message ?? t("updateFailed")).slice(0, 300) });
+									});
+								},
+							},
+						} : {}),
+					});
 					store.patch({
 						phase: "ready",
 						dialog: "done",
 						outcomeTone: "error",
 						outcomeTitle: t("updateFailed"),
-						outcomeDetail: detail === "" ? t("updateFailed") : detail.slice(0, 300),
+						outcomeDetail: baseDetail,
 					});
 				}
 			};
@@ -1120,11 +1311,42 @@ window.__ModuleLoader__.load({
 			ctx.inject(["remote.pluginManager"], (pmCtx) => {
 				const updateStore = createGithubUpdateStore();
 				pmCtx.effect(() => () => updateStore.dispose(), "web-search: github-update store");
+				const openBundle = () => {
+					try {
+						const nav = typeof ctx.get === "function" ? ctx.get("pluginNavigation") : undefined;
+						if (typeof nav?.openBundle === "function") nav.openBundle("dsh-web-search");
+					} catch {
+						// 旧版宿主没有 pluginNavigation 服务时安静跳过。
+					}
+				};
 				const applyUpdate = async (version, spec) => {
 					const manager = pmCtx.remote.pluginManager;
 					if (manager === undefined || typeof manager.updateBundle !== "function") throw new Error("pluginManager unavailable");
 					return await manager.updateBundle("dsh-web-search", version, { spec });
 				};
+				const reinstall = async (spec) => {
+					const manager = pmCtx.remote.pluginManager;
+					if (manager === undefined || typeof manager.installBundle !== "function") throw new Error("pluginManager unavailable");
+					return await manager.installBundle(spec, { enabled: true });
+				};
+				// 若新版刚经 HMR 重装上线，自动把插件管理器切回 dsh-web-search 详情页，
+				// 修复 DSH 0.4 中 removeBundle 触发 followRemovedPackages 清空选中视图的问题。
+				const pendingMarker = readSelfUpdateMarker();
+				if (pendingMarker !== null) {
+					clearSelfUpdateMarker();
+					removeSelfUpdateOverlay();
+					if (typeof pendingMarker.flash === "string" && pendingMarker.flash.trim() !== "") {
+						updateStore.setFlash(pendingMarker.flash);
+					} else if (typeof pendingMarker.to === "string") {
+						const verTag = formatVersion(pendingMarker.to) ?? pendingMarker.to;
+						updateStore.setFlash(pendingMarker.application === "restart-required"
+							? `${verTag} · ${zh.updateRestartRequired}`
+							: zh.updateAppliedTitle.replace("{version}", verTag));
+					}
+					// 等插件列表完成本次 refresh 后再切回详情页，避免被同一轮的刷新覆盖。
+					const restoreTimer = setTimeout(openBundle, 120);
+					pmCtx.effect(() => () => clearTimeout(restoreTimer), "web-search: restore detail view");
+				}
 				pmCtx.effect(() => pmCtx.slots.inject("plugins.detail.badge", () => pmCtx.slots.register({
 					name: "plugins.detail.badge",
 					id: "web-search-github-update-badge",
@@ -1140,6 +1362,8 @@ window.__ModuleLoader__.load({
 					inject: () => ({
 						store: updateStore,
 						applyUpdate,
+						reinstall,
+						openBundle,
 						log: (label, error) => console.error("[dsh-web-search]", label, error),
 					}),
 				}, GithubUpdateActions)), "web-search: github-update actions");

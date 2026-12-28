@@ -552,6 +552,61 @@ test("缺少 Modal/Tag/StateDot 原语时降级渲染自定义标签与弹窗", 
 	}
 });
 
+test("HMR 自更新重装挂载后读取 sessionStorage 标记、恢复插件详情页并支持失败兜底重装", async () => {
+	const bundle = loadBundle(await readFile(new URL("client/index.js", root), "utf8"));
+	const storage = new Map([
+		["dsh-web-search:self-update", JSON.stringify({ phase: "done", to: "0.11.33", application: "applied", flash: "已更新到 v0.11.33", at: Date.now() })],
+	]);
+	const origSessionStorage = globalThis.sessionStorage;
+	globalThis.sessionStorage = {
+		getItem: (k) => storage.get(k) ?? null,
+		setItem: (k, v) => { storage.set(k, String(v)); },
+		removeItem: (k) => { storage.delete(k); },
+	};
+	const opened = [];
+	const installedSpecs = [];
+	let actionsInjected;
+	const mounted = await mount(bundle, {
+		locale: { register() {} },
+		slots: {
+			inject: (_name, fn) => fn(),
+			register(entry) {
+				if (entry.name === "plugins.detail.actions") actionsInjected = entry.inject();
+				return () => {};
+			},
+		},
+		remote: {},
+		"remote.credentials": { describe: async () => ({ ok: true, value: {} }) },
+		"remote.pluginManager": {
+			updateBundle: async () => ({ ok: true, value: { result: { application: "applied" } } }),
+			installBundle: async (spec, opts) => {
+				installedSpecs.push({ spec, opts });
+				return { ok: true, value: { application: "applied" } };
+			},
+		},
+		pluginNavigation: {
+			openBundle: (name) => { opened.push(name); },
+		},
+		configForms: { get: () => ({ getSnapshot: () => ({ value: {} }), set: () => true }) },
+	});
+	try {
+		assert.equal(storage.has("dsh-web-search:self-update"), false, "挂载后应清除自更新标记");
+		assert.equal(actionsInjected.store.getSnapshot().flash, "已更新到 v0.11.33");
+		await new Promise((r) => setTimeout(r, 160));
+		assert.deepEqual(opened, ["dsh-web-search"], "重装上线后应自动导航回 dsh-web-search 详情页");
+
+		const spec = `github:Luca4Don3/dsh-web-search#${"c".repeat(40)}`;
+		const res = await actionsInjected.reinstall(spec);
+		assert.equal(res.ok, true);
+		assert.deepEqual(installedSpecs, [{ spec, opts: { enabled: true } }]);
+	} finally {
+		if (origSessionStorage === undefined) delete globalThis.sessionStorage;
+		else globalThis.sessionStorage = origSessionStorage;
+		delete globalThis.window;
+		await mounted.dispose();
+	}
+});
+
 /** 把面板组件渲染成类名树；只模拟 React 的四个 hook。 */
 function renderPanel(component, injected) {
 	const tree = component({ t: (key) => (typeof key === "string" ? key : "…"), ...injected });
